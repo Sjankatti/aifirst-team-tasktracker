@@ -244,3 +244,19 @@ h1[tabindex="-1"]:focus { outline: none; }
 .creds dt { font-weight: 600; }
 .creds dd { margin: 0; overflow-wrap: anywhere; }
 .creds code { font-size: .95rem; background: var(--surface-2, #f3f4f6); padding: .1rem .35rem; border-radius: 4px; }
+
+/* Team: account status */
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .75rem; margin: 0 0 1rem; }
+.tile { background: var(--surface); border: 1px solid var(--border); border-left-width: 4px; border-radius: var(--radius); padding: .75rem 1rem; display: flex; flex-direction: column; }
+.tile-n { font-size: 1.6rem; font-weight: 700; line-height: 1.1; }
+.tile-l { color: var(--muted); font-size: .85rem; }
+.tile.st-ok { border-left-color: var(--ok); } .tile.st-info { border-left-color: var(--info); }
+.tile.st-warn { border-left-color: var(--warn); } .tile.st-muted { border-left-color: var(--muted); }
+.acct { display: inline-block; border-radius: 999px; padding: .1rem .55rem; font-size: .8rem; font-weight: 600; }
+.acct.st-ok { background: var(--ok-soft); color: var(--ok); } .acct.st-info { background: var(--info-soft); color: var(--info); }
+.acct.st-warn { background: var(--warn-soft); color: var(--warn); } .acct.st-danger { background: var(--danger-soft); color: var(--danger); }
+.acct.st-muted { background: var(--surface-2); color: var(--muted); }
+.danger-text { color: var(--danger); }
+.row-actions { white-space: nowrap; }
+@media (max-width: 900px) { .row-actions { white-space: normal; } .row-actions .btn { margin-bottom: .25rem; } }
+.plain-list { list-style: none; padding: 0; margin: .5rem 0 0; } .plain-list li { padding: .35rem 0; border-bottom: 1px solid var(--border); }

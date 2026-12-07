@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Body, Depends, HTTPException
-from ..db import Session
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from ..ai import proposals
 from ..ai.agent import proposal_out, run_chat
@@ -27,15 +28,17 @@ def chat(data: ChatIn, user: User = Depends(current_user), db: Session = Depends
 
 @router.get("/conversations/{cid}")
 def conversation(cid: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    msgs = db.find(AIMessage, {"conversation_id": cid, "user_id": user.id}, sort=[("_id", 1)])
-    props = db.find(AIProposal, {"conversation_id": cid, "user_id": user.id}, sort=[("_id", 1)])
+    msgs = db.scalars(select(AIMessage).where(AIMessage.conversation_id == cid, AIMessage.user_id == user.id)
+                      .order_by(AIMessage.id)).all()
+    props = db.scalars(select(AIProposal).where(AIProposal.conversation_id == cid, AIProposal.user_id == user.id)).all()
     return {"messages": [{"role": m.role, "content": m.content, "created_at": m.created_at.isoformat() + "Z"} for m in msgs],
             "proposals": [proposal_out(p) for p in props]}
 
 
 @router.get("/proposals")
 def list_proposals(user: User = Depends(current_user), db: Session = Depends(get_db), status: str = "pending"):
-    rows = db.find(AIProposal, {"user_id": user.id, "status": status}, sort=[("_id", -1)], limit=50)
+    rows = db.scalars(select(AIProposal).where(AIProposal.user_id == user.id, AIProposal.status == status)
+                      .order_by(AIProposal.id.desc()).limit(50)).all()
     return {"proposals": [proposal_out(p) for p in rows]}
 
 

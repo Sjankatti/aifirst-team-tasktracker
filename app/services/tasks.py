@@ -8,8 +8,10 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 
 from fastapi import HTTPException
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
 from .. import permissions as perm
-from ..db import Session
 from ..models import (
     STATUS_LABELS, Approval, Reminder, Status, Task, TaskComment, TaskEvent, User, utcnow,
 )
@@ -36,7 +38,8 @@ def _event(db: Session, task: Task, actor: User, etype: str, frm=None, to=None, 
 
 
 def _sync_task_reminder(db: Session, task: Task, actor: User) -> None:
-    existing = db.find_one(Reminder, {"task_id": task.id, "source": "task", "status": "pending"})
+    existing = db.scalar(select(Reminder).where(Reminder.task_id == task.id, Reminder.source == "task",
+                                                Reminder.status == "pending"))
     target_user = task.assignee_id or task.creator_id
     if task.reminder_at is None:
         if existing:
@@ -211,7 +214,8 @@ def add_comment(db: Session, actor: User, task: Task, data: CommentIn, via_ai: b
 # ---------------------------------------------------------------- approval workflow
 
 def _pending_approval(db: Session, task: Task) -> Approval | None:
-    return db.find_one(Approval, {"task_id": task.id, "decision": "pending"}, sort=[("_id", -1)])
+    return db.scalar(select(Approval).where(Approval.task_id == task.id, Approval.decision == "pending")
+                     .order_by(Approval.id.desc()))
 
 
 def submit(db: Session, actor: User, task: Task, data: SubmitIn) -> Task:
@@ -297,7 +301,7 @@ def review_intake(db: Session, actor: User, task: Task, data: IntakeReviewIn) ->
         title, body = f"Task accepted: {task.title}", data.comment or f"{actor.full_name} accepted this task."
     else:
         task.intake_status = "declined"
-        for r in db.find(Reminder, {"task_id": task.id, "status": "pending"}):
+        for r in db.scalars(select(Reminder).where(Reminder.task_id == task.id, Reminder.status == "pending")):
             r.status = "cancelled"
         _event(db, task, actor, "task_declined", "Awaiting acceptance", "Declined", data.comment)
         title, body = f"Task declined: {task.title}", data.comment
@@ -362,20 +366,19 @@ def serialize(db: Session, task: Task, viewer: User | None = None, detail: bool 
     if detail:
         d["comments"] = [{"id": c.id, "author": c.author.full_name, "kind": c.kind, "body": c.body,
                           "via_ai": c.via_ai, "created_at": _iso(c.created_at)}
-                         for c in db.find(TaskComment, {"task_id": task.id}, sort=[("_id", 1)])]
+                         for c in db.scalars(select(TaskComment).where(TaskComment.task_id == task.id).order_by(TaskComment.id))]
         d["history"] = [{"id": e.id, "actor": e.actor.full_name, "event_type": e.event_type, "from": e.from_value,
                          "to": e.to_value, "note": e.note, "via_ai": e.via_ai, "created_at": _iso(e.created_at)}
-                        for e in db.find(TaskEvent, {"task_id": task.id}, sort=[("_id", 1)])]
+                        for e in db.scalars(select(TaskEvent).where(TaskEvent.task_id == task.id).order_by(TaskEvent.id))]
         d["approvals"] = [{"id": a.id, "submitted_by": a.submitted_by.full_name, "submitted_at": _iso(a.submitted_at),
                            "note": a.submission_note, "actual_hours": a.actual_hours, "decision": a.decision,
                            "reviewer": a.reviewer.full_name if a.reviewer else None,
                            "comment": a.decision_comment, "decided_at": _iso(a.decided_at)}
-                          for a in db.find(Approval, {"task_id": task.id}, sort=[("_id", 1)])]
-        subs = (perm.visible_tasks(db, viewer, {"parent_id": task.id}, sort=[("_id", 1)]) if viewer
-                else db.find(Task, {"parent_id": task.id}, sort=[("_id", 1)]))
+                          for a in db.scalars(select(Approval).where(Approval.task_id == task.id).order_by(Approval.id))]
+        subq = perm.visible_tasks_query(db, viewer).where(Task.parent_id == task.id) if viewer else select(Task).where(Task.parent_id == task.id)
         d["subtasks"] = [{"id": s.id, "title": s.title, "status": s.status,
                           "status_label": STATUS_LABELS[Status(s.status)], "assignee_name": _name(db, s.assignee_id)}
-                         for s in subs]
+                         for s in db.scalars(subq.order_by(Task.id))]
     return d
 
 

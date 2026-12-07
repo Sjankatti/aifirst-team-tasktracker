@@ -12,8 +12,11 @@ import asyncio
 import logging
 from datetime import date, datetime, timedelta
 
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
 from ..config import settings
-from ..db import Session, SessionLocal
+from ..db import SessionLocal
 from ..models import Reminder, Status, Task, User, utcnow
 from .notify import notify
 
@@ -26,7 +29,7 @@ def run_reminders(db: Session, now: datetime | None = None) -> dict:
     today = now.date()
     sent = {"custom": 0, "due_soon": 0, "overdue": 0}
 
-    for r in db.find(Reminder, {"status": "pending", "remind_at": {"$lte": now}}):
+    for r in db.scalars(select(Reminder).where(Reminder.status == "pending", Reminder.remind_at <= now)):
         user = db.get(User, r.user_id)
         task = db.get(Task, r.task_id) if r.task_id else None
         if task and task.status == Status.APPROVED.value:
@@ -40,8 +43,8 @@ def run_reminders(db: Session, now: datetime | None = None) -> dict:
                 r.status, r.sent_at = "sent", now
             # If throttled, it stays pending and is retried next cycle.
 
-    tasks = db.find(Task, {"status": {"$in": ACTIVE}, "due_date": {"$ne": None},
-                           "assignee_id": {"$ne": None}, "intake_status": {"$ne": "declined"}})
+    tasks = db.scalars(select(Task).where(Task.status.in_(ACTIVE), Task.due_date.is_not(None),
+                                          Task.assignee_id.is_not(None), Task.intake_status != "declined")).all()
     for t in tasks:
         user = db.get(User, t.assignee_id)
         if not user or not user.is_active:

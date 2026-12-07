@@ -10,8 +10,11 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy import func, select, text
+from sqlalchemy.exc import IntegrityError
+
 from .config import BASE_DIR, settings
-from .db import DuplicateKeyError, SessionLocal, get_database, init_db
+from .db import SessionLocal, engine, init_db
 from .models import User
 from .routers import ai, audit, auth, reminders, reports, tasks, users
 from .services.reminders import reminder_loop, run_reminders
@@ -34,37 +37,28 @@ def ensure_initialized() -> None:
     with _init_lock:
         if _initialized:
             return
-        if settings.mongodb_uri.startswith("mongomock://"):
-            log.warning("MONGODB_URI is not set: using an in-memory database (data is lost on restart "
-                        "and is NOT shared between server instances).")
-        init_db()
-        if settings.seed_demo_data:
-            _seed_once()
+        if engine.dialect.name == "postgresql":
+            # Several serverless instances may start at once: serialise schema creation and seeding.
+            with engine.connect() as lock_conn:
+                lock_conn.execute(text("SELECT pg_advisory_lock(7310421)"))
+                try:
+                    _create_and_seed()
+                finally:
+                    lock_conn.execute(text("SELECT pg_advisory_unlock(7310421)"))
+                    lock_conn.commit()
+        else:
+            _create_and_seed()
         _initialized = True
 
 
-def _seed_once() -> None:
-    """Seed demo data exactly once, even when several serverless instances start together."""
-    mdb = get_database()
-    with SessionLocal() as db:
-        if db.count(User):
-            return
-        try:  # whoever inserts the lock document seeds; the others wait for it to finish
-            mdb["locks"].insert_one({"_id": "seed", "at": time.time()})
-        except DuplicateKeyError:
-            lock = mdb["locks"].find_one({"_id": "seed"}) or {}
-            if time.time() - lock.get("at", 0) > 120:  # stale lock from a crashed instance
-                mdb["locks"].delete_one({"_id": "seed"})
-                return _seed_once()
-            for _ in range(60):
-                if db.count(User) >= 7 and mdb["locks"].find_one({"_id": "seed", "done": True}):
-                    return
-                time.sleep(0.5)
-            return
-        from .seed import seed
-        seed(db)
-        mdb["locks"].update_one({"_id": "seed"}, {"$set": {"done": True}})
-        log.info("Seeded demo data (SEED_DEMO_DATA=true)")
+def _create_and_seed() -> None:
+    init_db()
+    if settings.seed_demo_data:
+        with SessionLocal() as db:
+            if not db.scalar(select(func.count(User.id))):
+                from .seed import seed
+                seed(db)
+                log.info("Seeded demo data (SEED_DEMO_DATA=true)")
 
 
 @asynccontextmanager
@@ -115,9 +109,10 @@ async def security_headers(request: Request, call_next):
     return resp
 
 
-@app.exception_handler(DuplicateKeyError)
-async def _duplicate(_request: Request, _exc: DuplicateKeyError):
-    return JSONResponse({"detail": "That record already exists (for example, the email is already in use)."}, status_code=409)
+@app.exception_handler(IntegrityError)
+async def _integrity(_request: Request, _exc: IntegrityError):
+    return JSONResponse({"detail": "That record already exists or conflicts with existing data (for example, the email is already in use)."},
+                        status_code=409)
 
 
 @app.exception_handler(RequestValidationError)
@@ -136,9 +131,9 @@ for r in (auth.router, users.router, tasks.router, reminders.router, reports.rou
 
 @app.get("/api/health")
 def health():
-    get_database().command("ping")
-    return {"ok": True, "database": "in-memory (not persistent)" if settings.mongodb_uri.startswith("mongomock://") else "mongodb",
-            "llm": settings.llm_provider if settings.llm_enabled else "builtin"}
+    with engine.connect() as c:
+        c.execute(text("SELECT 1"))
+    return {"ok": True, "llm": settings.llm_provider if settings.llm_enabled else "builtin"}
 
 
 app.mount("/static", StaticFiles(directory=STATIC), name="static")

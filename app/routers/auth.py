@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from ..db import Session
+from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..db import get_db
@@ -47,6 +47,7 @@ def login(data: LoginIn, request: Request, response: Response, db: Session = Dep
         db.commit()
         raise generic
     user.failed_logins, user.locked_until = 0, None
+    user.last_login_at = utcnow()
     sess = create_session(db, user, request, response)
     audit(db, user.id, "auth.login", "user", user.id, ip=ip)
     db.commit()

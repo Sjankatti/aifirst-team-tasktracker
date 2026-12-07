@@ -9,8 +9,10 @@ import re
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
 
+from sqlalchemy import false, select
+from sqlalchemy.orm import Session
+
 from .. import permissions as perm
-from ..db import Session
 from ..models import STATUS_LABELS, Status, Task, TaskEvent, User
 from .tasks import flags
 
@@ -26,13 +28,13 @@ def _dt_range(start: date, end: date) -> tuple[datetime, datetime]:
 
 def build_report(db: Session, viewer: User, start: date, end: date,
                  user_id: int | None = None, category: str | None = None) -> dict:
-    extra: dict = {"intake_status": {"$ne": "declined"}}
+    q = perm.visible_tasks_query(db, viewer).where(Task.intake_status != "declined")
     if user_id is not None:
         perm.require(perm.can_view_user(db, viewer, user_id), "You cannot view that person's data")
-        extra["assignee_id"] = user_id
+        q = q.where(Task.assignee_id == user_id)
     if category:
-        extra["category"] = category
-    tasks = perm.visible_tasks(db, viewer, extra)
+        q = q.where(Task.category == category)
+    tasks = db.scalars(q).all()
     by_id = {t.id: t for t in tasks}
     s_dt, e_dt = _dt_range(start, end)
 
@@ -53,7 +55,9 @@ def build_report(db: Session, viewer: User, start: date, end: date,
 
     # Workload per person (alphabetical) --------------------------------------
     people_ids = perm.visible_user_ids(db, viewer) if user_id is None else [user_id]
-    people = sorted(db.find(User, {"_id": {"$in": people_ids}}), key=lambda u: u.full_name.lower())
+    with_tasks = {t.assignee_id for t in tasks}
+    people = sorted((u for u in db.scalars(select(User).where(User.id.in_(people_ids))).all()
+                     if u.deleted_at is None or u.id in with_tasks), key=lambda u: u.full_name.lower())
     workload = []
     for u in people:
         mine = [t for t in tasks if t.assignee_id == u.id]
@@ -90,9 +94,9 @@ def build_report(db: Session, viewer: User, start: date, end: date,
 
     # Recurring blockers ---------------------------------------------------------
     ids = list(by_id)
-    blocked_events = db.find(TaskEvent, {
-        "task_id": {"$in": ids}, "event_type": "status_changed", "to_value": STATUS_LABELS[Status.BLOCKED],
-        "created_at": {"$gte": s_dt, "$lte": e_dt}}, sort=[("_id", 1)]) if ids else []
+    blocked_events = db.scalars(select(TaskEvent).where(
+        TaskEvent.task_id.in_(ids) if ids else false(), TaskEvent.event_type == "status_changed",
+        TaskEvent.to_value == STATUS_LABELS[Status.BLOCKED], TaskEvent.created_at.between(s_dt, e_dt))).all()
     by_cat: dict[str, list[int]] = defaultdict(list)
     words: Counter = Counter()
     word_tasks: dict[str, set[int]] = defaultdict(set)

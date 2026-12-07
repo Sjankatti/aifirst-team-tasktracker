@@ -8,7 +8,8 @@ import uuid
 from datetime import date, timedelta
 
 from fastapi import HTTPException
-from ..db import Session
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..models import AIMessage, User, utcnow
@@ -37,12 +38,14 @@ You help plan, track and review work using ONLY the tools provided. Rules:
 
 def _rate_limited(db: Session, user: User) -> bool:
     since = utcnow() - timedelta(hours=1)
-    n = db.count(AIMessage, {"user_id": user.id, "role": "user", "created_at": {"$gte": since}})
+    n = db.scalar(select(func.count(AIMessage.id)).where(AIMessage.user_id == user.id, AIMessage.role == "user",
+                                                         AIMessage.created_at >= since)) or 0
     return n >= settings.ai_rate_limit_per_hour
 
 
 def _history(db: Session, user: User, conversation_id: str, limit: int = 10) -> list[dict]:
-    rows = db.find(AIMessage, {"conversation_id": conversation_id, "user_id": user.id}, sort=[("_id", -1)], limit=limit)
+    rows = db.scalars(select(AIMessage).where(AIMessage.conversation_id == conversation_id, AIMessage.user_id == user.id)
+                      .order_by(AIMessage.id.desc()).limit(limit)).all()
     return [{"role": m.role, "content": redact(m.content, 2000)} for m in reversed(rows)]
 
 

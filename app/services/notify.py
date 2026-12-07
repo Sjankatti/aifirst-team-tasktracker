@@ -7,9 +7,11 @@ from datetime import timedelta
 from email.message import EmailMessage
 
 import httpx
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
 from ..config import settings
-from ..db import DuplicateKeyError, Session
 from ..models import Notification, User, utcnow
 
 log = logging.getLogger("tasktracker.notify")
@@ -20,8 +22,11 @@ THROTTLED_KINDS = {"reminder", "due_soon", "overdue"}
 
 def recent_count(db: Session, user_id: int) -> int:
     since = utcnow() - timedelta(hours=1)
-    return db.count(Notification, {"user_id": user_id, "created_at": {"$gte": since},
-                                   "kind": {"$in": sorted(THROTTLED_KINDS)}})
+    return db.scalar(
+        select(func.count(Notification.id)).where(
+            Notification.user_id == user_id, Notification.created_at >= since,
+            Notification.kind.in_(THROTTLED_KINDS))
+    ) or 0
 
 
 def notify(db: Session, user: User, kind: str, title: str, body: str, dedupe_key: str,
@@ -32,19 +37,18 @@ def notify(db: Session, user: User, kind: str, title: str, body: str, dedupe_key
             return None
         if recent_count(db, user.id) >= settings.reminder_max_per_user_per_hour:
             return None
-    if db.count(Notification, {"dedupe_key": dedupe_key}):
+    if db.scalar(select(Notification.id).where(Notification.dedupe_key == dedupe_key)):
         return None
     n = Notification(user_id=user.id, task_id=task_id, kind=kind, title=title[:200], body=body, dedupe_key=dedupe_key)
-    # Insert immediately: the unique index on dedupe_key makes this safe across concurrent instances.
+    db.add(n)
     try:
-        db.coll(Notification).insert_one(n.to_doc() | {"_id": db._next_id(Notification)})
-    except DuplicateKeyError:
+        db.flush()
+    except IntegrityError:  # concurrent duplicate
+        db.rollback()
         return None
-    n = db.find_one(Notification, {"dedupe_key": dedupe_key})
     if user.notify_email and settings.email_enabled:
         if send_email(user.email, title, body):
             n.emailed_at = utcnow()
-            db.update_many(Notification, {"_id": n.id}, {"emailed_at": n.emailed_at})
     if settings.webhook_url and kind in {"overdue", "approval_request"}:
         send_webhook(f"{title} — {body}")
     return n

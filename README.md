@@ -2,7 +2,7 @@
 
 A secure, responsive web app for employees and managers to plan, assign, track, review and analyse daily work. It includes an agentic AI assistant that **proposes** actions but never makes task decisions or approvals on anyone's behalf.
 
-**Stack:** Python 3.11+ · FastAPI · MongoDB (Atlas or self-hosted, via PyMongo) · dependency-free HTML/CSS/JS front end (no build step) · pluggable LLM backend (OpenAI-compatible, Anthropic, Ollama, or a built-in fallback).
+**Stack:** Python 3.11+ · FastAPI · SQLAlchemy 2 · SQLite (prototype) or PostgreSQL (deployment) · dependency-free HTML/CSS/JS front end (no build step) · pluggable LLM backend (OpenAI-compatible, Anthropic, Ollama, or a built-in fallback).
 
 ---
 
@@ -15,7 +15,7 @@ cp .env.example .env                                     # optional: works with 
 uvicorn app.main:app --reload
 ```
 
-Open <http://localhost:8000>. Without `MONGODB_URI` the app runs on an in-memory database and loads demo data, which is handy for a first look. Set `MONGODB_URI` in `.env` to keep your data.
+Open <http://localhost:8000>. On first start the app creates the SQLite database and loads demo data.
 
 | Role | Email | Password |
 |---|---|---|
@@ -25,20 +25,16 @@ Open <http://localhost:8000>. Without `MONGODB_URI` the app runs on an in-memory
 
 Reset the demo data with `python -m app.seed --reset`. API docs are at `/api/docs` (turned off when `APP_ENV=production`).
 
-Run the tests with `pytest`. There are 39 tests covering auth, accounts, RBAC, the workflow, reminders, reports and AI safety. They use an in-memory MongoDB by default; set `TEST_MONGODB_URI` to run them against a real server (use a throwaway database: the tests drop it).
+Run the tests with `pytest`. There are 30 tests covering auth, RBAC, the workflow, reminders, reports and AI safety. To run them on PostgreSQL, set `TEST_DATABASE_URL=postgresql+psycopg://user:pass@host/db`.
 
-### MongoDB
-
-**MongoDB Atlas (free tier):** create a cluster, add a database user, and under *Network Access* allow `0.0.0.0/0` (serverless hosts such as Vercel have no fixed IP). Copy the `mongodb+srv://…` string into `MONGODB_URI`. On Vercel, add it as a *Sensitive* environment variable; never commit it.
-
-**Self-hosted with Docker:**
+### PostgreSQL deployment
 
 ```bash
 cp .env.example .env     # set SECRET_KEY, APP_ENV=production, COOKIE_SECURE=true (behind HTTPS), SEED_DEMO_DATA=false
 docker compose up --build
 ```
 
-Collections and indexes (including unique e-mail and notification de-duplication keys) are created on startup. Record ids are integers drawn from a `counters` collection, so URLs stay short. The collection layout is described in `docs/collections.md`.
+Or point `DATABASE_URL` at any PostgreSQL instance: `postgresql+psycopg://user:pass@host:5432/tasktracker`. Tables are created on startup. The DDL is in `docs/schema_postgresql.sql` and `docs/schema_sqlite.sql`; regenerate it with `python scripts/export_schema.py`. For long-lived production use, add Alembic migrations before you change the schema.
 
 ---
 
@@ -127,10 +123,9 @@ Browser ──chat──▶ /api/ai/chat ──▶ agent loop ──▶ LLM prov
 app/
   main.py            FastAPI app, security headers, static SPA, scheduler start-up
   config.py          environment settings (.env supported)
-  db.py              MongoDB connection, small document mapper, indexes
-  models.py          document models (users, tasks, task_comments, task_events, approvals,
-                     reminders, notifications, audit_events, ai_proposals, ai_messages,
-                     performance_summaries)
+  models.py          SQLAlchemy schema (users, sessions, tasks, task_comments, task_events,
+                     approvals, reminders, notifications, audit_events, ai_proposals,
+                     ai_messages, performance_summaries)
   permissions.py     all authorization rules
   security.py        hashing, sessions, CSRF, auth dependencies
   schemas.py         request validation
@@ -139,8 +134,8 @@ app/
   routers/           auth, users, tasks, reminders, reports, ai, audit
   seed.py            demo data
 static/              index.html, app.css, app.js
-tests/               pytest suite (in-memory MongoDB by default, real server optional)
-docs/                MongoDB collection reference
+tests/               pytest suite (SQLite by default, PostgreSQL optional)
+docs/                generated DDL for SQLite and PostgreSQL
 ```
 
 ## Known limitations and next steps

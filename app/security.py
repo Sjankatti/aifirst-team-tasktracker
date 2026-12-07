@@ -1,4 +1,4 @@
-"""Password hashing, signed stateless sessions, CSRF protection and auth dependencies."""
+"""Password hashing, server-side sessions, CSRF protection and auth dependencies."""
 from __future__ import annotations
 
 import base64
@@ -10,8 +10,11 @@ import time
 from dataclasses import dataclass
 
 from fastapi import Depends, HTTPException, Request, Response, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
 from .config import settings
-from .db import Session, get_db
+from .db import get_db
 from .models import User
 
 SESSION_COOKIE = "tt_session"
@@ -133,4 +136,4 @@ def require_manager(user: User = Depends(current_user)) -> User:
 
 
 def find_user_by_email(db: Session, email: str) -> User | None:
-    return db.find_one(User, {"email": email.strip().lower()})
+    return db.scalar(select(User).where(User.email == email.strip().lower()))

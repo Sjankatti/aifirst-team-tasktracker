@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from fastapi import HTTPException
 from pydantic import ValidationError
-from ..db import Session
+from sqlalchemy.orm import Session
 
 from .. import permissions as perm
 from ..models import AIProposal, Status, User, utcnow

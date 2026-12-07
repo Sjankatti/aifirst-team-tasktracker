@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Body, Depends, HTTPException
-from ..db import Session
+from sqlalchemy import func, select, update
+from sqlalchemy.orm import Session
 
 from .. import permissions as perm
 from ..db import get_db
@@ -22,8 +23,8 @@ def _rem_out(db: Session, r: Reminder) -> dict:
 
 @router.get("/reminders")
 def list_reminders(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    rows = db.find(Reminder, {"user_id": user.id, "status": {"$ne": "cancelled"}},
-                   sort=[("status", -1), ("remind_at", 1)])
+    rows = db.scalars(select(Reminder).where(Reminder.user_id == user.id, Reminder.status != "cancelled")
+                      .order_by(Reminder.status.desc(), Reminder.remind_at)).all()
     return {"reminders": [_rem_out(db, r) for r in rows]}
 
 
@@ -31,12 +32,12 @@ def list_reminders(user: User = Depends(current_user), db: Session = Depends(get
 def create_reminder(data: ReminderIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     if data.task_id is not None:
         perm.get_visible_task(db, user, data.task_id)
-    remind_at = data.remind_at.replace(microsecond=(data.remind_at.microsecond // 1000) * 1000)  # naive UTC, ms precision
-    dup = db.find_one(Reminder, {"user_id": user.id, "task_id": data.task_id, "remind_at": remind_at,
-                                 "status": "pending"})
+    remind_at = data.remind_at  # already normalised to naive UTC by the schema
+    dup = db.scalar(select(Reminder).where(Reminder.user_id == user.id, Reminder.task_id == data.task_id,
+                                           Reminder.remind_at == remind_at, Reminder.status == "pending"))
     if dup:
         raise HTTPException(409, "You already have a reminder at that time for this task")
-    pending = db.count(Reminder, {"user_id": user.id, "status": "pending"})
+    pending = db.scalar(select(func.count(Reminder.id)).where(Reminder.user_id == user.id, Reminder.status == "pending")) or 0
     if pending >= 100:
         raise HTTPException(422, "Too many pending reminders")
     r = Reminder(user_id=user.id, task_id=data.task_id, remind_at=remind_at, note=data.note, created_by_id=user.id)
@@ -60,11 +61,11 @@ def cancel_reminder(rid: int, user: User = Depends(current_user), db: Session = 
 
 @router.get("/notifications")
 def notifications(user: User = Depends(current_user), db: Session = Depends(get_db), unread_only: bool = False):
-    flt: dict = {"user_id": user.id}
+    stmt = select(Notification).where(Notification.user_id == user.id)
     if unread_only:
-        flt["read_at"] = None
-    rows = db.find(Notification, flt, sort=[("_id", -1)], limit=50)
-    unread = db.count(Notification, {"user_id": user.id, "read_at": None})
+        stmt = stmt.where(Notification.read_at.is_(None))
+    rows = db.scalars(stmt.order_by(Notification.id.desc()).limit(50)).all()
+    unread = db.scalar(select(func.count(Notification.id)).where(Notification.user_id == user.id, Notification.read_at.is_(None))) or 0
     return {"unread": unread, "notifications": [
         {"id": n.id, "kind": n.kind, "title": n.title, "body": n.body, "task_id": n.task_id,
          "created_at": n.created_at.isoformat() + "Z", "read": n.read_at is not None, "emailed": n.emailed_at is not None}
@@ -73,10 +74,11 @@ def notifications(user: User = Depends(current_user), db: Session = Depends(get_
 
 @router.post("/notifications/read")
 def mark_read(ids: list[int] | None = Body(default=None), user: User = Depends(current_user), db: Session = Depends(get_db)):
-    flt: dict = {"user_id": user.id, "read_at": None}
+    stmt = update(Notification).where(Notification.user_id == user.id, Notification.read_at.is_(None))
     if ids:
-        flt["_id"] = {"$in": ids}
-    db.update_many(Notification, flt, {"read_at": utcnow()})
+        stmt = stmt.where(Notification.id.in_(ids))
+    db.execute(stmt.values(read_at=utcnow()))
+    db.commit()
     return {"ok": True}
 
 

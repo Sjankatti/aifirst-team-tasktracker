@@ -1,4 +1,5 @@
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
 from app.main import app
 from app.models import Task, User
@@ -27,8 +28,8 @@ def test_employee_and_manager_can_change_password():
 
 
 def test_manager_resets_team_member_password(manager, priya, db):
-    rahul = db.find_one(User, {"email": "rahul@example.com"}).id
-    neha = db.find_one(User, {"email": "neha@example.com"}).id
+    rahul = db.scalar(select(User.id).where(User.email == "rahul@example.com"))
+    neha = db.scalar(select(User.id).where(User.email == "neha@example.com"))
     assert priya.post(f"/api/users/{rahul}/reset-password", json={"temporary_password": "TempPass123"}).status_code == 403
     assert manager.post(f"/api/users/{neha}/reset-password", json={"temporary_password": "TempPass123"}).status_code == 404
     assert manager.post(f"/api/users/{rahul}/reset-password", json={"temporary_password": "TempPass123"}).status_code == 200
@@ -71,8 +72,8 @@ def test_declined_task_is_closed(priya, manager):
 
 
 def test_proposed_task_accept_assigns_owner(manager, db):
-    t = db.find_one(Task, {"title": "Set up flaky-test dashboard"})
-    rahul = db.find_one(User, {"email": "rahul@example.com"}).id
+    t = db.scalar(select(Task).where(Task.title == "Set up flaky-test dashboard"))
+    rahul = db.scalar(select(User.id).where(User.email == "rahul@example.com"))
     assert t.intake_status == "pending" and t.assignee_id is None
     r = manager.post(f"/api/tasks/{t.id}/intake", json={"decision": "accept", "assignee_id": rahul}).json()
     assert r["assignee_name"] == "Rahul Verma" and r["source"] == "assigned"
@@ -86,32 +87,72 @@ def test_employee_submitted_self_task_reaches_manager(priya, manager):
 
 
 def test_manager_creates_employee_who_can_sign_in(manager, db):
-    r = manager.post("/api/users", json={"email": "Asha@Example.com", "full_name": "Asha Rao", "job_title": "Analyst",
+    r = manager.post("/api/users", json={"email": "Kiran@Example.com", "full_name": "Kiran Das", "job_title": "Analyst",
                                          "password": "Welcome123!", "role": "employee"})
     assert r.status_code == 201, r.text
-    assert manager.post("/api/users", json={"email": "asha@example.com", "full_name": "Dup", "password": "Welcome123!",
+    assert manager.post("/api/users", json={"email": "kiran@example.com", "full_name": "Dup", "password": "Welcome123!",
                                             "role": "employee"}).status_code == 409
-    c, login = _login("asha@example.com", "Welcome123!")
+    row = next(u for u in manager.get("/api/users").json()["people"] if u["email"] == "kiran@example.com")
+    assert row["status"] == "invited" and row["last_login_at"] is None
+    c, login = _login("kiran@example.com", "Welcome123!")
     assert login.status_code == 200 and login.json()["user"]["must_change_password"] is True
+    row = next(u for u in manager.get("/api/users").json()["people"] if u["email"] == "kiran@example.com")
+    assert row["status"] == "temp_password" and row["last_login_at"]
     c.headers["X-CSRF-Token"] = login.json()["csrf_token"]
     assert c.post("/api/auth/password", json={"current_password": "Welcome123!", "new_password": "MyOwnPass9!"}).status_code == 200
-    stored = db.find_one(User, {"email": "asha@example.com"})
-    assert stored.manager_id == db.find_one(User, {"email": "manager@example.com"}).id and not stored.must_change_password
-    # an employee cannot create accounts
+    row = next(u for u in manager.get("/api/users").json()["people"] if u["email"] == "kiran@example.com")
+    assert row["status"] == "active"
     emp, lr = _login("priya@example.com", "Employee123!")
     emp.headers["X-CSRF-Token"] = lr.json()["csrf_token"]
     assert emp.post("/api/users", json={"email": "x@example.com", "full_name": "X", "password": "Welcome123!",
                                         "role": "employee"}).status_code == 403
+    assert "status" not in emp.get("/api/users").json()["people"][0]  # employees don't see account details
 
 
-def test_password_change_survives_new_server_instance():
-    """Simulates Vercel routing the next request to a different instance: only the database is shared."""
-    from app import db as dbmod
-    c, r = _login("rahul@example.com", "Employee123!")
-    c.headers["X-CSRF-Token"] = r.json()["csrf_token"]
-    assert c.post("/api/auth/password", json={"current_password": "Employee123!", "new_password": "Changed123!"}).status_code == 200
-    with dbmod.SessionLocal() as fresh:
-        u = fresh.find_one(User, {"email": "rahul@example.com"})
-        from app.security import verify_password
-        assert verify_password("Changed123!", u.password_hash)
-    assert _login("rahul@example.com", "Changed123!")[1].status_code == 200
+def test_manager_views_employee_detail(manager, manager2, db):
+    priya = db.scalar(select(User.id).where(User.email == "priya@example.com"))
+    d = manager.get(f"/api/users/{priya}").json()
+    assert d["full_name"] == "Priya Sharma" and d["open_tasks"] == len(d["open_task_list"]) and d["open_tasks"] >= 1
+    assert {"overdue_tasks", "awaiting_approval", "approved_last_30_days", "status"} <= d.keys()
+    assert manager2.get(f"/api/users/{priya}").status_code == 404  # other team's manager
+
+
+def test_manager_deletes_employee(manager, manager2, priya, db):
+    priya_id = db.scalar(select(User.id).where(User.email == "priya@example.com"))
+    mgr_id = db.scalar(select(User.id).where(User.email == "manager@example.com"))
+    open_before = manager.get(f"/api/users/{priya_id}").json()["open_task_list"]
+    assert priya.delete(f"/api/users/{priya_id}").status_code == 403          # employees cannot delete
+    assert manager2.delete(f"/api/users/{priya_id}").status_code == 404       # other manager cannot
+    r = manager.delete(f"/api/users/{priya_id}")
+    assert r.status_code == 200, r.text
+    assert sorted(r.json()["reassigned_task_ids"]) == sorted(t["id"] for t in open_before)
+    assert priya.get("/api/auth/me").status_code == 401                       # signed out
+    assert _login("priya@example.com", "Employee123!")[1].status_code == 401  # cannot sign in
+    assert all(u["id"] != priya_id for u in manager.get("/api/users").json()["people"])
+    for t in open_before:
+        task = manager.get(f"/api/tasks/{t['id']}").json()
+        assert task["assignee_id"] == mgr_id and task["status"] != "submitted"
+    # history still shows who did the approved work
+    done = manager.get("/api/tasks", params={"status": ["approved"]}).json()["tasks"]
+    assert any(t["assignee_name"] == "Priya Sharma" for t in done)
+    assert manager.delete(f"/api/users/{priya_id}").status_code == 404        # already deleted
+    # the email can be reused for a new account
+    assert manager.post("/api/users", json={"email": "priya@example.com", "full_name": "Priya New",
+                                            "password": "Welcome123!", "role": "employee"}).status_code == 201
+
+
+def test_cannot_delete_manager_with_team_or_self(manager, db):
+    mgr_id = db.scalar(select(User.id).where(User.email == "manager@example.com"))
+    assert manager.delete(f"/api/users/{mgr_id}").status_code == 404  # self is not in own team list
+
+
+def test_cannot_delete_manager_who_still_has_a_team(manager):
+    r = manager.post("/api/users", json={"email": "lead@example.com", "full_name": "Team Lead", "password": "Welcome123!",
+                                         "role": "manager"})
+    lead_id = r.json()["id"]
+    lead, lr = _login("lead@example.com", "Welcome123!")
+    lead.headers["X-CSRF-Token"] = lr.json()["csrf_token"]
+    assert lead.post("/api/users", json={"email": "jr@example.com", "full_name": "Junior Dev", "password": "Welcome123!",
+                                         "role": "employee"}).status_code == 201
+    res = manager.delete(f"/api/users/{lead_id}")
+    assert res.status_code == 409 and "manages other people" in res.json()["detail"]

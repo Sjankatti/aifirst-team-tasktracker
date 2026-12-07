@@ -4,11 +4,11 @@ from datetime import date, timedelta
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
-import re
-from ..db import Session
+from sqlalchemy import or_, select
+from sqlalchemy.orm import Session
 
 from .. import permissions as perm
-from ..db import and_, get_db
+from ..db import get_db
 from ..models import Approval, Status, Task, User
 from ..schemas import AssignIn, CommentIn, IntakeReviewIn, ReviewIn, StatusChange, SubmitIn, TaskCreate, TaskUpdate
 from ..security import current_user, require_manager
@@ -28,27 +28,27 @@ def list_tasks(
     sort: Literal["due", "priority", "updated", "created"] = "due",
     limit: int = Query(default=200, le=500),
 ):
-    extra: list[dict] = []
+    stmt = perm.visible_tasks_query(db, user)
     if scope == "mine":
-        extra.append({"assignee_id": user.id})
+        stmt = stmt.where(Task.assignee_id == user.id)
     elif scope == "created":
-        extra.append({"creator_id": user.id})
+        stmt = stmt.where(Task.creator_id == user.id)
     elif scope == "team":
-        extra.append({"assignee_id": {"$in": perm.team_ids(db, user)}})
+        stmt = stmt.where(Task.assignee_id.in_(perm.team_ids(db, user) or [-1]))
     if status:
-        extra.append({"status": {"$in": status}})
+        stmt = stmt.where(Task.status.in_(status))
     if assignee_id is not None:
-        extra.append({"assignee_id": assignee_id})
+        stmt = stmt.where(Task.assignee_id == assignee_id)
     if priority:
-        extra.append({"priority": priority})
+        stmt = stmt.where(Task.priority == priority)
     if category:
-        extra.append({"category": category})
+        stmt = stmt.where(Task.category == category)
     if q:
-        rx = {"$regex": re.escape(q), "$options": "i"}
-        extra.append({"$or": [{"title": rx}, {"description": rx}]})
+        like = f"%{q}%"
+        stmt = stmt.where(or_(Task.title.ilike(like), Task.description.ilike(like)))
     if flag == "unassigned":
-        extra.append({"assignee_id": None})
-    tasks = perm.visible_tasks(db, user, and_(*extra))
+        stmt = stmt.where(Task.assignee_id.is_(None))
+    tasks = db.scalars(stmt).all()
     if flag and flag != "unassigned":
         tasks = [t for t in tasks if svc.flags(t)[flag]]
     keyfn = {
@@ -58,16 +58,18 @@ def list_tasks(
         "created": lambda t: -t.created_at.timestamp(),
     }[sort]
     tasks = sorted(tasks, key=keyfn)[:limit]
-    cats = sorted(c for c in db.distinct(Task, "category", perm.visible_tasks_filter(db, user)) if c)
+    cats = sorted({c for c in db.scalars(select(Task.category).where(Task.id.in_(
+        perm.visible_tasks_query(db, user).with_only_columns(Task.id))).distinct())})
     return {"tasks": [svc.serialize(db, t, user) for t in tasks], "categories": cats}
 
 
 @router.get("/daily")
 def daily(user: User = Depends(current_user), db: Session = Depends(get_db), team: bool = False):
     """The daily view: what needs attention today."""
-    scope = None if (team and user.is_manager) else {"assignee_id": user.id}
-    all_tasks = perm.visible_tasks(db, user, scope)
-    tasks = [t for t in all_tasks if t.status != Status.APPROVED.value and t.intake_status != "declined"]
+    stmt = perm.visible_tasks_query(db, user)
+    if not (team and user.is_manager):
+        stmt = stmt.where(Task.assignee_id == user.id)
+    tasks = [t for t in db.scalars(stmt) if t.status != Status.APPROVED.value and t.intake_status != "declined"]
     today = date.today()
     out = {k: [] for k in ["overdue", "due_today", "due_soon", "blocked", "needs_changes", "in_progress", "not_started", "awaiting_approval"]}
     for t in sorted(tasks, key=lambda t: (t.due_date or date.max, PRIO_ORDER.get(t.priority, 9))):
@@ -91,28 +93,30 @@ def daily(user: User = Depends(current_user), db: Session = Depends(get_db), tea
             out["not_started"].append(s)
     review_queue = []
     if user.is_manager:
-        for t in perm.visible_tasks(db, user, {"status": Status.SUBMITTED.value}):
+        for t in db.scalars(perm.visible_tasks_query(db, user).where(Task.status == Status.SUBMITTED.value)):
             if perm.can_review(db, user, t):
                 review_queue.append(svc.serialize(db, t, user))
     intake_queue = [svc.serialize(db, t, user) for t in _intake_pending(db, user)] if user.is_manager else []
-    done_recent = sum(1 for t in all_tasks if t.completed_at and t.completed_at.date() >= today - timedelta(days=7))
+    done_recent = sum(1 for t in db.scalars(stmt.where(Task.completed_at.is_not(None)))
+                      if t.completed_at.date() >= today - timedelta(days=7))
     return {"today": today.isoformat(), "sections": out, "review_queue": review_queue, "intake_queue": intake_queue,
             "approved_last_7_days": done_recent}
 
 
 def _intake_pending(db: Session, manager: User) -> list[Task]:
-    rows = perm.visible_tasks(db, manager, {"intake_status": "pending"}, sort=[("created_at", 1)])
+    rows = db.scalars(perm.visible_tasks_query(db, manager).where(Task.intake_status == "pending").order_by(Task.created_at)).all()
     return [t for t in rows if perm.can_review_intake(db, manager, t)]
 
 
 @router.get("/approvals")
 def approvals(manager: User = Depends(require_manager), db: Session = Depends(get_db)):
-    tasks = [t for t in perm.visible_tasks(db, manager, {"status": Status.SUBMITTED.value}) if perm.can_review(db, manager, t)]
+    tasks = [t for t in db.scalars(perm.visible_tasks_query(db, manager).where(Task.status == Status.SUBMITTED.value))
+             if perm.can_review(db, manager, t)]
     out = []
     for t in sorted(tasks, key=lambda t: t.submitted_at or t.updated_at):
-        a = db.find_one(Approval, {"task_id": t.id, "decision": "pending"}, sort=[("_id", -1)])
+        a = db.scalar(select(Approval).where(Approval.task_id == t.id, Approval.decision == "pending").order_by(Approval.id.desc()))
         out.append({**svc.serialize(db, t, manager), "submission_note": a.submission_note if a else ""})
-    recent = db.find(Approval, {"reviewer_id": manager.id}, sort=[("decided_at", -1)], limit=15)
+    recent = db.scalars(select(Approval).where(Approval.reviewer_id == manager.id).order_by(Approval.decided_at.desc()).limit(15)).all()
     intake = [svc.serialize(db, t, manager) for t in _intake_pending(db, manager)]
     return {"pending": out, "intake_pending": intake, "recent_decisions": [
         {"task_id": a.task_id, "task_title": db.get(Task, a.task_id).title, "decision": a.decision,
