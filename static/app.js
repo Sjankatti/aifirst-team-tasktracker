@@ -1,4 +1,4 @@
-/* TaskTracker front end — dependency-free, CSP-friendly (no inline scripts or styles). */
+/* AI FIRST Team (TaskTracker) front end — dependency-free, CSP-friendly (no inline scripts or styles). */
 "use strict";
 
 const S = { user: null, csrf: null, features: {}, people: null, conversationId: null, route: null, ctxTaskId: null, ctxCanReview: false };
@@ -174,7 +174,7 @@ async function router() {
   const active = $(`.mainnav a[data-nav="${navKey}"]`);
   if (active) active.setAttribute("aria-current", "page");
   $("#mainNav").classList.remove("open"); $("#navToggle").setAttribute("aria-expanded", "false");
-  document.title = `${title} · TaskTracker`;
+  document.title = `${title} · AI FIRST Team`;
   S.ctxTaskId = null; S.ctxCanReview = false;
   const params = re.exec(hash).slice(1);
   main().innerHTML = loadingHtml();
@@ -566,7 +566,7 @@ function addEmployeeDialog(after) {
 
 function showNewEmployeeCredentials(c, after) {
   const url = `${location.origin}/`;
-  const text = `Hi ${c.name}, your TaskTracker account is ready.\nSign in: ${url}\nEmail: ${c.email}\nTemporary password: ${c.password}\nYou'll be asked to choose your own password when you first sign in.`;
+  const text = `Hi ${c.name}, your AI FIRST Team account is ready.\nSign in: ${url}\nEmail: ${c.email}\nTemporary password: ${c.password}\nYou'll be asked to choose your own password when you first sign in.`;
   const dlg = openDialog({ title: `${c.name} has been added`,
     body: `<p>Share these sign-in details with ${esc(c.name)} privately (for example in person or by direct message). They will be asked to choose a new password at first sign-in.</p>
       <dl class="creds"><dt>Sign-in page</dt><dd><code>${esc(url)}</code></dd><dt>Email</dt><dd><code>${esc(c.email)}</code></dd><dt>Temporary password</dt><dd><code>${esc(c.password)}</code></dd></dl>
