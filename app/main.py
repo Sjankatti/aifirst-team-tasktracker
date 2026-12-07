@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import threading
 import time
 from contextlib import asynccontextmanager
@@ -68,7 +69,8 @@ def _create_and_seed() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    ensure_initialized()
+    if not os.getenv("VERCEL"):  # on Vercel the first request initialises (start-up time is capped there)
+        ensure_initialized()
     log.info("LLM provider: %s", settings.llm_provider if settings.llm_enabled else "builtin fallback")
     stop = asyncio.Event()
     task = asyncio.create_task(reminder_loop(stop)) if settings.scheduler_enabled else None

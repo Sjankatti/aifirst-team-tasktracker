@@ -14,9 +14,8 @@ from pathlib import Path
 
 from sqlalchemy.orm import Session
 
-from .models import Role, User
-from .schemas import TaskCreate
-from .services import tasks as svc
+from .models import STATUS_LABELS, Priority, Role, Status, Task, TaskEvent, User
+from .services.audit import audit
 
 ROSTER_FILE = Path(__file__).with_name("team_roster.json")
 DEFAULT_TASK_TITLE = "Complete certificates"
@@ -48,10 +47,17 @@ def seed_team(db: Session, today: date | None = None) -> User:
                  password_hash=r["password_hash"], manager_id=manager.id, must_change_password=True)
         db.add(u)
         people.append(u)
-    db.commit()
+    db.flush()
     due = (today or date.today()) + timedelta(days=DEFAULT_TASK_DAYS)
     for u in people:
-        svc.create_task(db, manager, TaskCreate(title=DEFAULT_TASK_TITLE, description=DEFAULT_TASK_DESCRIPTION,
-                                                priority="medium", category="Certification", due_date=due,
-                                                assignee_id=u.id))
+        t = Task(title=DEFAULT_TASK_TITLE, description=DEFAULT_TASK_DESCRIPTION, priority=Priority.MEDIUM.value,
+                 category="Certification", due_date=due, assignee_id=u.id, creator_id=manager.id,
+                 source="assigned", status=Status.NOT_STARTED.value)
+        db.add(t)
+        db.flush()
+        db.add(TaskEvent(task_id=t.id, actor_id=manager.id, event_type="created",
+                         to_value=STATUS_LABELS[Status.NOT_STARTED], note="source=assigned"))
+        db.add(TaskEvent(task_id=t.id, actor_id=manager.id, event_type="assigned", to_value=u.full_name))
+    audit(db, manager.id, "team.seed", details={"people": len(people), "default_task": DEFAULT_TASK_TITLE})
+    db.commit()  # one transaction: the team is loaded completely or not at all
     return manager
