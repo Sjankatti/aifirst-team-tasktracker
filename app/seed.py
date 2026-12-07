@@ -5,10 +5,7 @@ import random
 import sys
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import select, update
-from sqlalchemy.orm import Session
-
-from .db import Base, SessionLocal, engine, init_db
+from .db import Session, SessionLocal, drop_all, init_db
 from .models import Approval, Notification, Role, Task, TaskComment, TaskEvent, User, utcnow
 from .schemas import AssignIn, CommentIn, ReviewIn, StatusChange, SubmitIn, TaskCreate
 from .security import hash_password
@@ -26,16 +23,17 @@ def _user(db, email, name, role, title, manager=None):
 
 
 def _backdate(db: Session, task: Task, created: datetime, completed: datetime | None = None, submitted: datetime | None = None):
-    db.execute(update(Task).where(Task.id == task.id).values(created_at=created, updated_at=completed or submitted or created,
-                                                              completed_at=completed, submitted_at=submitted))
-    events = db.scalars(select(TaskEvent).where(TaskEvent.task_id == task.id).order_by(TaskEvent.id)).all()
+    task = db.get(Task, task.id)
+    task.created_at, task.updated_at = created, completed or submitted or created
+    task.completed_at, task.submitted_at = completed, submitted
+    events = db.find(TaskEvent, {"task_id": task.id}, sort=[("_id", 1)])
     end = completed or submitted or created + timedelta(days=1)
     span = max((end - created).total_seconds(), 3600)
     for i, ev in enumerate(events):
         ev.created_at = created + timedelta(seconds=span * i / max(1, len(events)))
-    for c in db.scalars(select(TaskComment).where(TaskComment.task_id == task.id)):
+    for c in db.find(TaskComment, {"task_id": task.id}):
         c.created_at = created + timedelta(seconds=span * 0.6)
-    for a in db.scalars(select(Approval).where(Approval.task_id == task.id)):
+    for a in db.find(Approval, {"task_id": task.id}):
         a.submitted_at = submitted or end
         if a.decided_at:
             a.decided_at = completed or end
@@ -136,16 +134,16 @@ def seed(db: Session) -> None:
     _backdate(db, t, now - timedelta(days=2))
 
     # Start with a clean notification inbox for the demo
-    db.query(Notification).delete()
     db.commit()
+    db.delete_many(Notification)
 
 
 def main() -> None:
     if "--reset" in sys.argv:
-        Base.metadata.drop_all(engine)
+        drop_all()
     init_db()
     with SessionLocal() as db:
-        if db.scalar(select(User.id).limit(1)):
+        if db.count(User):
             print("Database already has users; use --reset to recreate demo data.")
             return
         seed(db)

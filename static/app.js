@@ -111,7 +111,7 @@ function openDialog({ title, body, submitLabel = "Save", danger = false, onSubmi
   const opener = document.activeElement;
   dlg.innerHTML = `<form method="dialog" class="dialog-body" id="dlgForm" novalidate>
       <h2 id="dialogTitle">${esc(title)}</h2>${body}
-      <div class="dialog-actions"><button type="button" class="btn" data-close>Cancel</button>
+      <div class="dialog-actions"><button type="button" class="btn" data-close>${onSubmit ? "Cancel" : "Done"}</button>
       ${onSubmit ? `<button type="submit" class="btn ${danger ? "btn-danger" : "btn-primary"}" id="dlgSubmit">${esc(submitLabel)}</button>` : ""}</div></form>`;
   dlg.style.width = wide ? "min(860px, 96vw)" : "";
   const form = $("#dlgForm", dlg);
@@ -262,7 +262,7 @@ async function pageToday() {
       ${s[key].length ? `<ul class="task-list" role="list">${s[key].map((t) => taskItem(t, { showAssignee: team })).join("")}</ul>` : `<p class="muted small">${emptyText}</p>`}</section>`;
   const total = Object.values(s).reduce((a, b) => a + b.length, 0);
   main().innerHTML = `<div class="page-head"><div><h1>Today</h1><p class="muted">${new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })} · ${d.approved_last_7_days} approved in the last 7 days</p></div>
-    <div class="actions">${isMgr() ? `<div role="group" aria-label="Whose tasks"><a class="btn btn-sm ${team ? "btn-primary" : ""}" href="#/today" ${team ? 'aria-current="true"' : ""}>Whole team</a> <a class="btn btn-sm ${!team ? "btn-primary" : ""}" href="#/today?view=mine" ${!team ? 'aria-current="true"' : ""}>My tasks</a></div>` : ""}
+    <div class="actions">${isMgr() ? `<button class="btn btn-sm" id="todayAddEmp">+ Add employee</button> <div role="group" aria-label="Whose tasks"><a class="btn btn-sm ${team ? "btn-primary" : ""}" href="#/today" ${team ? 'aria-current="true"' : ""}>Whole team</a> <a class="btn btn-sm ${!team ? "btn-primary" : ""}" href="#/today?view=mine" ${!team ? 'aria-current="true"' : ""}>My tasks</a></div>` : ""}
       <a class="btn btn-primary" href="#/tasks/new">+ New task</a></div></div>
     <div class="summary-tiles">
       ${tile(s.overdue.length, "Overdue", "t-danger", "#/tasks?flag=overdue")}
@@ -286,6 +286,7 @@ async function pageToday() {
       ${section("not_started", "Not started", "Nothing waiting to start.")}
       ${section("awaiting_approval", "Submitted, awaiting approval", "Nothing awaiting approval.")}
       </div>`}`;
+  $("#todayAddEmp")?.addEventListener("click", () => addEmployeeDialog(() => { location.hash = "#/team"; }));
 }
 
 async function pageTasks() {
@@ -536,6 +537,37 @@ async function pageApprovals() {
   $$("[data-decline]").forEach((b) => b.addEventListener("click", () => intakeDialog(byId[b.dataset.decline], "decline", pageApprovals)));
 }
 
+/* Add-employee dialog, shared by the Team page and the manager's Today page */
+function addEmployeeDialog(after) {
+  openDialog({ title: "Add employee", submitLabel: "Add employee",
+    body: `<div class="field"><label for="nname">Full name *</label><input id="nname" name="full_name" required minlength="2" maxlength="120" autocomplete="off"></div>
+      <div class="field"><label for="nemail">Work email *</label><input id="nemail" name="email" type="email" required maxlength="254" autocomplete="off"></div>
+      <div class="field"><label for="ntitle">Job title</label><input id="ntitle" name="job_title" maxlength="120"></div>
+      <div class="field"><label for="nrole">Role</label><select id="nrole" name="role"><option value="employee">Employee</option><option value="manager">Manager (can manage their own team)</option></select></div>
+      <div class="field"><label for="npw">Temporary password *</label><span class="hint" id="pwh">At least 10 characters with upper-case, lower-case and a digit. Share it securely.</span>
+        <input id="npw" name="password" type="password" required minlength="10" maxlength="200" autocomplete="new-password" data-hint="pwh" aria-describedby="pwh" pattern="(?=.*[a-z])(?=.*[A-Z])(?=.*\\d).{10,}"></div>`,
+    onSubmit: async (f) => {
+      const creds = { name: f.full_name.value.trim(), email: f.email.value.trim().toLowerCase(), password: f.password.value };
+      await api("POST", "/api/users", { full_name: creds.name, email: creds.email, job_title: f.job_title.value || null, role: f.role.value, password: creds.password });
+      S.people = null;
+      setTimeout(() => showNewEmployeeCredentials(creds, after), 0); // after this dialog closes
+    } });
+}
+
+function showNewEmployeeCredentials(c, after) {
+  const url = `${location.origin}/`;
+  const text = `Hi ${c.name}, your TaskTracker account is ready.\nSign in: ${url}\nEmail: ${c.email}\nTemporary password: ${c.password}\nYou'll be asked to choose your own password when you first sign in.`;
+  const dlg = openDialog({ title: `${c.name} has been added`,
+    body: `<p>Share these sign-in details with ${esc(c.name)} privately (for example in person or by direct message). They will be asked to choose a new password at first sign-in.</p>
+      <dl class="creds"><dt>Sign-in page</dt><dd><code>${esc(url)}</code></dd><dt>Email</dt><dd><code>${esc(c.email)}</code></dd><dt>Temporary password</dt><dd><code>${esc(c.password)}</code></dd></dl>
+      <p><button type="button" class="btn" id="copyCreds">Copy sign-in details</button> <span class="small muted" id="copyMsg" role="status"></span></p>` });
+  $("#copyCreds", dlg).addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(text); $("#copyMsg", dlg).textContent = "Copied"; }
+    catch { $("#copyMsg", dlg).textContent = "Copy isn't available here; please copy the details above."; }
+  });
+  dlg.addEventListener("close", () => after && after(), { once: true });
+}
+
 async function pageTeam() {
   const d = await getPeople(true);
   main().innerHTML = `<div class="page-head"><div><h1>Team</h1><p class="muted">People you manage. New employees report to you.</p></div>
@@ -545,17 +577,7 @@ async function pageTeam() {
       <td class="num"><a href="#/tasks?assignee_id=${u.id}" aria-label="${u.open_tasks} open tasks for ${esc(u.full_name)}">${u.open_tasks}</a></td><td>${u.is_active ? "Active" : "<strong>Deactivated</strong>"}</td>
       <td>${u.is_me ? `<a class="btn btn-sm" href="#/password">Change my password</a>` : `<button class="btn btn-sm" data-reset="${u.id}" data-name="${esc(u.full_name)}">Reset password</button> <button class="btn btn-sm" data-toggle="${u.id}" data-active="${u.is_active}">${u.is_active ? "Deactivate" : "Reactivate"}</button>`}</td></tr>`).join("")}</tbody></table></div>
     ${d.people.length <= 1 ? emptyHtml("👥", "You don't manage anyone yet. Add your first employee.") : ""}`;
-  $("#addEmp").addEventListener("click", () => openDialog({ title: "Add employee", submitLabel: "Add employee",
-    body: `<div class="field"><label for="nname">Full name *</label><input id="nname" name="full_name" required minlength="2" maxlength="120" autocomplete="off"></div>
-      <div class="field"><label for="nemail">Work email *</label><input id="nemail" name="email" type="email" required maxlength="254" autocomplete="off"></div>
-      <div class="field"><label for="ntitle">Job title</label><input id="ntitle" name="job_title" maxlength="120"></div>
-      <div class="field"><label for="nrole">Role</label><select id="nrole" name="role"><option value="employee">Employee</option><option value="manager">Manager (can manage their own team)</option></select></div>
-      <div class="field"><label for="npw">Temporary password *</label><span class="hint" id="pwh">At least 10 characters with upper-case, lower-case and a digit. Share it securely.</span>
-        <input id="npw" name="password" type="password" required minlength="10" maxlength="200" autocomplete="new-password" data-hint="pwh" aria-describedby="pwh" pattern="(?=.*[a-z])(?=.*[A-Z])(?=.*\\d).{10,}"></div>`,
-    onSubmit: async (f) => {
-      await api("POST", "/api/users", { full_name: f.full_name.value, email: f.email.value, job_title: f.job_title.value || null, role: f.role.value, password: f.password.value });
-      toast("Employee added"); pageTeam();
-    } }));
+  $("#addEmp").addEventListener("click", () => addEmployeeDialog(pageTeam));
   $$("[data-reset]").forEach((b) => b.addEventListener("click", () => openDialog({ title: `Reset password for ${b.dataset.name}`, submitLabel: "Set temporary password",
     body: `<p class="small muted">${esc(b.dataset.name)} will be signed out everywhere and must choose a new password at their next sign-in. Share the temporary password securely.</p>
       <div class="field"><label for="tpw">Temporary password *</label><span class="hint" id="tpwh">At least 10 characters with upper-case, lower-case and a digit.</span>

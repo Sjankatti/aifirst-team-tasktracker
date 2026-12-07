@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import os
-import re
 import secrets
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -38,25 +37,6 @@ def _bool(name: str, default: bool) -> bool:
     return v.strip().lower() in {"1", "true", "yes", "on"}
 
 
-def _database_url() -> str:
-    """Prefer any PostgreSQL URL provided by the host (e.g. Vercel + Neon sets DATABASE_URL / POSTGRES_URL).
-
-    Falls back to SQLite: a temp file on serverless hosts, a local file otherwise.
-    """
-    candidates = [os.getenv(k, "") for k in ("DATABASE_URL", "POSTGRES_URL", "POSTGRES_PRISMA_URL", "DATABASE_URL_UNPOOLED")]
-    for url in candidates:
-        if url.startswith(("postgres://", "postgresql://", "postgresql+psycopg://")):
-            # SQLAlchemy needs an explicit driver; drop params psycopg does not understand
-            url = re.sub(r"^postgres(ql)?(\+psycopg)?://", "postgresql+psycopg://", url)
-            url = re.sub(r"([?&])(pgbouncer|connection_limit|pool_timeout)=[^&]*&?", r"\1", url).rstrip("?&")
-            return url
-    if candidates[0]:
-        return candidates[0]
-    if os.getenv("VERCEL"):
-        return "sqlite:////tmp/tasktracker.db"
-    return f"sqlite:///{BASE_DIR / 'tasktracker.db'}"
-
-
 def _int(name: str, default: int) -> int:
     try:
         return int(os.getenv(name, default))
@@ -69,7 +49,9 @@ class Settings:
     app_name: str = os.getenv("APP_NAME", "TaskTracker")
     env: str = os.getenv("APP_ENV", "development")
     secret_key: str = os.getenv("SECRET_KEY", "")
-    database_url: str = field(default_factory=_database_url)
+    # MongoDB (Atlas or self-hosted). "mongomock://" = in-memory database for development/tests only.
+    mongodb_uri: str = os.getenv("MONGODB_URI", "") or os.getenv("MONGODB_URL", "") or "mongomock://"
+    mongodb_db: str = os.getenv("MONGODB_DB", "tasktracker")
     session_hours: int = _int("SESSION_HOURS", 12)
     cookie_secure: bool = _bool("COOKIE_SECURE", False)
     login_max_attempts: int = _int("LOGIN_MAX_ATTEMPTS", 5)

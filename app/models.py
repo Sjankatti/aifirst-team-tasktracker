@@ -1,19 +1,16 @@
-"""Relational schema. Works on SQLite (prototype) and PostgreSQL (deployment)."""
+"""Document models (MongoDB). One collection per model; integer ids; related ids stored as fields."""
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 from enum import Enum
 
-from sqlalchemy import (
-    JSON, Boolean, Date, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint,
-)
-from sqlalchemy.orm import Mapped, mapped_column, relationship
-
-from .db import Base
+from .db import Field, Model
 
 
 def utcnow() -> datetime:
-    return datetime.now(timezone.utc).replace(tzinfo=None)  # stored as naive UTC
+    """Naive UTC, truncated to milliseconds (MongoDB's datetime precision)."""
+    now = datetime.now(timezone.utc)
+    return now.replace(tzinfo=None, microsecond=(now.microsecond // 1000) * 1000)
 
 
 class Role(str, Enum):
@@ -49,202 +46,210 @@ class Priority(str, Enum):
     URGENT = "urgent"
 
 
-class User(Base):
-    __tablename__ = "users"
-    id: Mapped[int] = mapped_column(primary_key=True)
-    email: Mapped[str] = mapped_column(String(254), unique=True, index=True)
-    full_name: Mapped[str] = mapped_column(String(120))
-    password_hash: Mapped[str] = mapped_column(String(255))
-    role: Mapped[str] = mapped_column(String(20), default=Role.EMPLOYEE.value)
-    manager_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
-    job_title: Mapped[str | None] = mapped_column(String(120), nullable=True)
-    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
-    failed_logins: Mapped[int] = mapped_column(Integer, default=0)
-    session_version: Mapped[int] = mapped_column(Integer, default=0)  # bump to sign out everywhere
-    must_change_password: Mapped[bool] = mapped_column(Boolean, default=False)
-    locked_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+class User(Model):
+    __collection__ = "users"
+    email = Field("")
+    full_name = Field("")
+    password_hash = Field("")
+    role = Field(Role.EMPLOYEE.value)
+    manager_id = Field(None)
+    job_title = Field(None)
+    is_active = Field(True)
+    failed_logins = Field(0)
+    session_version = Field(0)          # bump to sign out everywhere
+    must_change_password = Field(False)
+    locked_until = Field(None, "datetime")
     # Reminder preferences
-    notify_in_app: Mapped[bool] = mapped_column(Boolean, default=True)
-    notify_email: Mapped[bool] = mapped_column(Boolean, default=False)
-    due_soon_hours: Mapped[int] = mapped_column(Integer, default=24)
-    overdue_reminders: Mapped[bool] = mapped_column(Boolean, default=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
-
-    manager: Mapped[User | None] = relationship(remote_side=[id], foreign_keys=[manager_id])
+    notify_in_app = Field(True)
+    notify_email = Field(False)
+    due_soon_hours = Field(24)
+    overdue_reminders = Field(True)
+    created_at = Field(utcnow, "datetime")
 
     @property
     def is_manager(self) -> bool:
         return self.role == Role.MANAGER.value
 
+    @property
+    def manager(self) -> User | None:
+        return self._related(User, "manager_id")
 
-class Task(Base):
-    __tablename__ = "tasks"
-    id: Mapped[int] = mapped_column(primary_key=True)
-    title: Mapped[str] = mapped_column(String(200))
-    description: Mapped[str] = mapped_column(Text, default="")
-    assignee_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
-    creator_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
-    parent_id: Mapped[int | None] = mapped_column(ForeignKey("tasks.id", ondelete="SET NULL"), nullable=True, index=True)
-    priority: Mapped[str] = mapped_column(String(10), default=Priority.MEDIUM.value)
-    category: Mapped[str] = mapped_column(String(60), default="General")
-    estimated_hours: Mapped[float | None] = mapped_column(Float, nullable=True)
-    actual_hours: Mapped[float | None] = mapped_column(Float, nullable=True)
-    start_date: Mapped[date | None] = mapped_column(Date, nullable=True)
-    due_date: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
-    reminder_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-    status: Mapped[str] = mapped_column(String(20), default=Status.NOT_STARTED.value, index=True)
+
+class Task(Model):
+    __collection__ = "tasks"
+    title = Field("")
+    description = Field("")
+    assignee_id = Field(None)
+    creator_id = Field(None)
+    parent_id = Field(None)
+    priority = Field(Priority.MEDIUM.value)
+    category = Field("General")
+    estimated_hours = Field(None)
+    actual_hours = Field(None)
+    start_date = Field(None, "date")
+    due_date = Field(None, "date")
+    reminder_at = Field(None, "datetime")
+    status = Field(Status.NOT_STARTED.value)
     # assigned = by a manager; self = employee-identified; proposed = unassigned, awaiting manager
-    source: Mapped[str] = mapped_column(String(20), default="assigned")
-    requires_review: Mapped[bool] = mapped_column(Boolean, default=True)
+    source = Field("assigned")
+    requires_review = Field(True)
     # Manager acceptance of employee-created tasks: not_required | pending | accepted | declined
-    intake_status: Mapped[str] = mapped_column(String(20), default="not_required", index=True)
-    intake_note: Mapped[str | None] = mapped_column(Text, nullable=True)
-    intake_reviewed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
-    intake_reviewed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-    submitted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-    completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # approval time
-    reviewed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+    intake_status = Field("not_required")
+    intake_note = Field(None)
+    intake_reviewed_by_id = Field(None)
+    intake_reviewed_at = Field(None, "datetime")
+    submitted_at = Field(None, "datetime")
+    completed_at = Field(None, "datetime")  # approval time
+    reviewed_by_id = Field(None)
+    created_at = Field(utcnow, "datetime")
+    updated_at = Field(utcnow, "datetime")
 
-    assignee: Mapped[User | None] = relationship(foreign_keys=[assignee_id])
-    creator: Mapped[User] = relationship(foreign_keys=[creator_id])
-    reviewed_by: Mapped[User | None] = relationship(foreign_keys=[reviewed_by_id])
+    @property
+    def assignee(self) -> User | None:
+        return self._related(User, "assignee_id")
 
-    __table_args__ = (Index("ix_tasks_assignee_status", "assignee_id", "status"),)
+    @property
+    def creator(self) -> User | None:
+        return self._related(User, "creator_id")
 
-
-class TaskComment(Base):
-    __tablename__ = "task_comments"
-    id: Mapped[int] = mapped_column(primary_key=True)
-    task_id: Mapped[int] = mapped_column(ForeignKey("tasks.id", ondelete="CASCADE"), index=True)
-    author_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
-    kind: Mapped[str] = mapped_column(String(20), default="comment")  # comment | progress | blocker | review
-    body: Mapped[str] = mapped_column(Text)
-    via_ai: Mapped[bool] = mapped_column(Boolean, default=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
-
-    author: Mapped[User] = relationship()
+    @property
+    def reviewed_by(self) -> User | None:
+        return self._related(User, "reviewed_by_id")
 
 
-class TaskEvent(Base):
+class TaskComment(Model):
+    __collection__ = "task_comments"
+    task_id = Field(None)
+    author_id = Field(None)
+    kind = Field("comment")  # comment | progress | blocker | review
+    body = Field("")
+    via_ai = Field(False)
+    created_at = Field(utcnow, "datetime")
+
+    @property
+    def author(self) -> User | None:
+        return self._related(User, "author_id")
+
+
+class TaskEvent(Model):
     """Immutable history: status changes, assignments, edits, comments, approvals."""
-    __tablename__ = "task_events"
-    id: Mapped[int] = mapped_column(primary_key=True)
-    task_id: Mapped[int] = mapped_column(ForeignKey("tasks.id", ondelete="CASCADE"), index=True)
-    actor_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
-    event_type: Mapped[str] = mapped_column(String(30))
-    from_value: Mapped[str | None] = mapped_column(String(200), nullable=True)
-    to_value: Mapped[str | None] = mapped_column(String(200), nullable=True)
-    note: Mapped[str | None] = mapped_column(Text, nullable=True)
-    via_ai: Mapped[bool] = mapped_column(Boolean, default=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    __collection__ = "task_events"
+    task_id = Field(None)
+    actor_id = Field(None)
+    event_type = Field("")
+    from_value = Field(None)
+    to_value = Field(None)
+    note = Field(None)
+    via_ai = Field(False)
+    created_at = Field(utcnow, "datetime")
 
-    actor: Mapped[User] = relationship()
-
-
-class Approval(Base):
-    __tablename__ = "approvals"
-    id: Mapped[int] = mapped_column(primary_key=True)
-    task_id: Mapped[int] = mapped_column(ForeignKey("tasks.id", ondelete="CASCADE"), index=True)
-    submitted_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
-    submitted_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
-    submission_note: Mapped[str] = mapped_column(Text, default="")
-    actual_hours: Mapped[float | None] = mapped_column(Float, nullable=True)
-    decision: Mapped[str] = mapped_column(String(20), default="pending")  # pending | approved | changes_requested | withdrawn
-    reviewer_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
-    decision_comment: Mapped[str | None] = mapped_column(Text, nullable=True)
-    decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-
-    submitted_by: Mapped[User] = relationship(foreign_keys=[submitted_by_id])
-    reviewer: Mapped[User | None] = relationship(foreign_keys=[reviewer_id])
+    @property
+    def actor(self) -> User | None:
+        return self._related(User, "actor_id")
 
 
-class Reminder(Base):
+class Approval(Model):
+    __collection__ = "approvals"
+    task_id = Field(None)
+    submitted_by_id = Field(None)
+    submitted_at = Field(utcnow, "datetime")
+    submission_note = Field("")
+    actual_hours = Field(None)
+    decision = Field("pending")  # pending | approved | changes_requested | withdrawn
+    reviewer_id = Field(None)
+    decision_comment = Field(None)
+    decided_at = Field(None, "datetime")
+
+    @property
+    def submitted_by(self) -> User | None:
+        return self._related(User, "submitted_by_id")
+
+    @property
+    def reviewer(self) -> User | None:
+        return self._related(User, "reviewer_id")
+
+
+class Reminder(Model):
     """A user-configured reminder for a task (one-off)."""
-    __tablename__ = "reminders"
-    id: Mapped[int] = mapped_column(primary_key=True)
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
-    task_id: Mapped[int | None] = mapped_column(ForeignKey("tasks.id", ondelete="CASCADE"), nullable=True, index=True)
-    remind_at: Mapped[datetime] = mapped_column(DateTime, index=True)
-    note: Mapped[str] = mapped_column(String(300), default="")
-    source: Mapped[str] = mapped_column(String(20), default="user")  # user | task
-    status: Mapped[str] = mapped_column(String(20), default="pending")  # pending | sent | cancelled
-    created_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
-    sent_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    __collection__ = "reminders"
+    user_id = Field(None)
+    task_id = Field(None)
+    remind_at = Field(None, "datetime")
+    note = Field("")
+    source = Field("user")  # user | task
+    status = Field("pending")  # pending | sent | cancelled
+    created_by_id = Field(None)
+    created_at = Field(utcnow, "datetime")
+    sent_at = Field(None, "datetime")
 
 
-class Notification(Base):
-    """Delivered notifications. `dedupe_key` is unique, which prevents duplicate reminders."""
-    __tablename__ = "notifications"
-    id: Mapped[int] = mapped_column(primary_key=True)
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
-    task_id: Mapped[int | None] = mapped_column(ForeignKey("tasks.id", ondelete="CASCADE"), nullable=True)
-    kind: Mapped[str] = mapped_column(String(30))  # reminder | due_soon | overdue | approval_request | review_result | assigned | message
-    title: Mapped[str] = mapped_column(String(200))
-    body: Mapped[str] = mapped_column(Text, default="")
-    dedupe_key: Mapped[str] = mapped_column(String(160))
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
-    read_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-    emailed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-
-    __table_args__ = (UniqueConstraint("dedupe_key", name="uq_notification_dedupe"),)
+class Notification(Model):
+    """Delivered notifications. `dedupe_key` has a unique index, which prevents duplicate reminders."""
+    __collection__ = "notifications"
+    user_id = Field(None)
+    task_id = Field(None)
+    kind = Field("message")  # reminder | due_soon | overdue | approval_request | review_result | assigned | message
+    title = Field("")
+    body = Field("")
+    dedupe_key = Field("")
+    created_at = Field(utcnow, "datetime")
+    read_at = Field(None, "datetime")
+    emailed_at = Field(None, "datetime")
 
 
-class AuditEvent(Base):
-    __tablename__ = "audit_events"
-    id: Mapped[int] = mapped_column(primary_key=True)
-    actor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
-    action: Mapped[str] = mapped_column(String(60), index=True)
-    entity_type: Mapped[str | None] = mapped_column(String(40), nullable=True)
-    entity_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    details: Mapped[dict] = mapped_column(JSON, default=dict)
-    ai_related: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
-    ip: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+class AuditEvent(Model):
+    __collection__ = "audit_events"
+    actor_id = Field(None)
+    action = Field("")
+    entity_type = Field(None)
+    entity_id = Field(None)
+    details = Field(dict)
+    ai_related = Field(False)
+    ip = Field(None)
+    created_at = Field(utcnow, "datetime")
 
-    actor: Mapped[User | None] = relationship()
+    @property
+    def actor(self) -> User | None:
+        return self._related(User, "actor_id")
 
 
-class AIProposal(Base):
+class AIProposal(Model):
     """An action the AI suggested. Nothing happens until the user confirms it."""
-    __tablename__ = "ai_proposals"
-    id: Mapped[int] = mapped_column(primary_key=True)
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
-    conversation_id: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
-    kind: Mapped[str] = mapped_column(String(30))  # create_task | update_task | assign_task | create_subtasks | add_comment | send_notification
-    payload: Mapped[dict] = mapped_column(JSON, default=dict)
-    summary: Mapped[str] = mapped_column(String(300), default="")
-    rationale: Mapped[str] = mapped_column(Text, default="")
-    status: Mapped[str] = mapped_column(String(20), default="pending")  # pending | confirmed | discarded | failed
-    result: Mapped[dict] = mapped_column(JSON, default=dict)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
-    decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    __collection__ = "ai_proposals"
+    user_id = Field(None)
+    conversation_id = Field(None)
+    kind = Field("")  # create_task | update_task | assign_task | create_subtasks | add_comment | send_notification
+    payload = Field(dict)
+    summary = Field("")
+    rationale = Field("")
+    status = Field("pending")  # pending | confirmed | discarded | failed
+    result = Field(dict)
+    created_at = Field(utcnow, "datetime")
+    decided_at = Field(None, "datetime")
 
 
-class AIMessage(Base):
-    __tablename__ = "ai_messages"
-    id: Mapped[int] = mapped_column(primary_key=True)
-    conversation_id: Mapped[str] = mapped_column(String(40), index=True)
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
-    role: Mapped[str] = mapped_column(String(12))  # user | assistant
-    content: Mapped[str] = mapped_column(Text)
-    provider: Mapped[str | None] = mapped_column(String(30), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+class AIMessage(Model):
+    __collection__ = "ai_messages"
+    conversation_id = Field("")
+    user_id = Field(None)
+    role = Field("user")  # user | assistant
+    content = Field("")
+    provider = Field(None)
+    created_at = Field(utcnow, "datetime")
 
 
-class PerformanceSummary(Base):
+class PerformanceSummary(Model):
     """A saved snapshot of an employee's metrics for a period (for coaching, not ranking)."""
-    __tablename__ = "performance_summaries"
-    id: Mapped[int] = mapped_column(primary_key=True)
-    subject_user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
-    period_start: Mapped[date] = mapped_column(Date)
-    period_end: Mapped[date] = mapped_column(Date)
-    metrics: Mapped[dict] = mapped_column(JSON, default=dict)
-    task_ids: Mapped[list] = mapped_column(JSON, default=list)
-    note: Mapped[str] = mapped_column(Text, default="")
-    created_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    __collection__ = "performance_summaries"
+    subject_user_id = Field(None)
+    period_start = Field(None, "date")
+    period_end = Field(None, "date")
+    metrics = Field(dict)
+    task_ids = Field(list)
+    note = Field("")
+    created_by_id = Field(None)
+    created_at = Field(utcnow, "datetime")
 
-    subject: Mapped[User] = relationship(foreign_keys=[subject_user_id])
+    @property
+    def subject(self) -> User | None:
+        return self._related(User, "subject_user_id")

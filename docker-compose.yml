@@ -1,23 +1,20 @@
-# PostgreSQL deployment example:  cp .env.example .env  (set SECRET_KEY, LLM_*), then  docker compose up --build
+# Self-hosted example:  cp .env.example .env  (set SECRET_KEY, LLM_*), then  docker compose up --build
 services:
   db:
-    image: postgres:16
-    environment:
-      POSTGRES_DB: tasktracker
-      POSTGRES_USER: tasktracker
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
-    volumes: [pgdata:/var/lib/postgresql/data]
+    image: mongo:7
+    volumes: [mongodata:/data/db]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U tasktracker"]
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
       interval: 5s
       retries: 10
   app:
     build: .
     env_file: .env
     environment:
-      DATABASE_URL: postgresql+psycopg://tasktracker:${POSTGRES_PASSWORD:-change-me}@db:5432/tasktracker
+      MONGODB_URI: mongodb://db:27017
+      MONGODB_DB: tasktracker
     ports: ["8000:8000"]
     depends_on:
       db: { condition: service_healthy }
 volumes:
-  pgdata:
+  mongodata:

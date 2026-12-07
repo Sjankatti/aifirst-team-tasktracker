@@ -1,8 +1,8 @@
 fastapi>=0.115
 uvicorn[standard]>=0.30
-sqlalchemy>=2.0
+pymongo[srv]>=4.6
+# In-memory fallback used only when MONGODB_URI is not set (local demo / tests)
+mongomock>=4.1
 httpx>=0.27
-# PostgreSQL driver (only needed when DATABASE_URL points at PostgreSQL)
-psycopg[binary]>=3.1
 # Development / tests
 pytest>=8

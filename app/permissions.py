@@ -6,9 +6,8 @@ The LLM never decides what a user may see or do.
 from __future__ import annotations
 
 from fastapi import HTTPException, status
-from sqlalchemy import Select, or_, select
-from sqlalchemy.orm import Session
 
+from .db import Session, and_
 from .models import Task, User
 
 
@@ -16,20 +15,23 @@ def team_ids(db: Session, manager: User) -> list[int]:
     """Direct reports of a manager (active and inactive, so history stays visible)."""
     if not manager.is_manager:
         return []
-    return list(db.scalars(select(User.id).where(User.manager_id == manager.id)))
+    return [u.id for u in db.find(User, {"manager_id": manager.id})]
 
 
 def visible_user_ids(db: Session, user: User) -> list[int]:
     return [user.id, *team_ids(db, user)] if user.is_manager else [user.id]
 
 
-def visible_tasks_query(db: Session, user: User) -> Select:
-    """SELECT of all tasks the user is allowed to read."""
-    q = select(Task)
+def visible_tasks_filter(db: Session, user: User) -> dict:
+    """MongoDB filter matching all tasks the user is allowed to read."""
     if user.is_manager:
         ids = visible_user_ids(db, user)
-        return q.where(or_(Task.assignee_id.in_(ids), Task.creator_id.in_(ids)))
-    return q.where(or_(Task.assignee_id == user.id, Task.creator_id == user.id))
+        return {"$or": [{"assignee_id": {"$in": ids}}, {"creator_id": {"$in": ids}}]}
+    return {"$or": [{"assignee_id": user.id}, {"creator_id": user.id}]}
+
+
+def visible_tasks(db: Session, user: User, extra: dict | None = None, sort: list | None = None) -> list[Task]:
+    return db.find(Task, and_(visible_tasks_filter(db, user), extra), sort=sort)
 
 
 def can_view_task(db: Session, user: User, task: Task) -> bool:
@@ -78,8 +80,7 @@ def can_assign(db: Session, user: User, task: Task, assignee_id: int | None) -> 
 def assignable_user_ids(db: Session, user: User) -> set[int]:
     if not user.is_manager:
         return {user.id}
-    ids = set(db.scalars(select(User.id).where(User.manager_id == user.id, User.is_active.is_(True))))
-    return ids | {user.id}
+    return {u.id for u in db.find(User, {"manager_id": user.id, "is_active": True})} | {user.id}
 
 
 def can_review(db: Session, user: User, task: Task) -> bool:

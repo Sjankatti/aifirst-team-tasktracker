@@ -7,13 +7,13 @@
 from __future__ import annotations
 
 import copy
+import re
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Any, Callable, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
-from sqlalchemy import or_, select
-from sqlalchemy.orm import Session
+from ..db import Session, and_
 
 from .. import permissions as perm
 from ..models import STATUS_LABELS, AIProposal, Approval, Status, Task, TaskComment, TaskEvent, User
@@ -84,20 +84,22 @@ class ListTasksArgs(Args):
 
 
 def list_tasks(ctx: ToolContext, a: ListTasksArgs) -> dict:
-    q = perm.visible_tasks_query(ctx.db, ctx.user)
+    extra: list[dict] = []
     if a.scope == "mine":
-        q = q.where(Task.assignee_id == ctx.user.id)
+        extra.append({"assignee_id": ctx.user.id})
     elif a.scope == "team":
-        q = q.where(Task.assignee_id.in_(perm.team_ids(ctx.db, ctx.user) or [-1]))
+        extra.append({"assignee_id": {"$in": perm.team_ids(ctx.db, ctx.user)}})
     if a.assignee_id is not None:
         if not perm.can_view_user(ctx.db, ctx.user, a.assignee_id):
             raise ToolError("That person's tasks are not accessible to this user.")
-        q = q.where(Task.assignee_id == a.assignee_id)
+        extra.append({"assignee_id": a.assignee_id})
     if a.status:
-        q = q.where(Task.status.in_(a.status))
+        extra.append({"status": {"$in": list(a.status)}})
+    tasks = perm.visible_tasks(ctx.db, ctx.user, and_(*extra))
     if a.due_within_days is not None:
-        q = q.where(Task.due_date.is_not(None), Task.due_date <= date.today() + timedelta(days=a.due_within_days))
-    tasks = ctx.db.scalars(q.order_by(Task.due_date.is_(None), Task.due_date, Task.id)).all()
+        horizon = date.today() + timedelta(days=a.due_within_days)
+        tasks = [t for t in tasks if t.due_date and t.due_date <= horizon]
+    tasks.sort(key=lambda t: (t.due_date is None, t.due_date or date.max, t.id))
     if a.overdue_only:
         tasks = [t for t in tasks if flags(t)["overdue"]]
     return {"count": len(tasks), "tasks": [_compact(ctx.db, t) for t in tasks[: a.limit]], "today": date.today().isoformat()}
@@ -109,9 +111,9 @@ class TaskIdArgs(Args):
 
 def get_task(ctx: ToolContext, a: TaskIdArgs) -> dict:
     t = _task(ctx, a.task_id)
-    comments = ctx.db.scalars(select(TaskComment).where(TaskComment.task_id == t.id).order_by(TaskComment.id.desc()).limit(10)).all()
-    events = ctx.db.scalars(select(TaskEvent).where(TaskEvent.task_id == t.id).order_by(TaskEvent.id.desc()).limit(12)).all()
-    subtasks = ctx.db.scalars(perm.visible_tasks_query(ctx.db, ctx.user).where(Task.parent_id == t.id)).all()
+    comments = ctx.db.find(TaskComment, {"task_id": t.id}, sort=[("_id", -1)], limit=10)
+    events = ctx.db.find(TaskEvent, {"task_id": t.id}, sort=[("_id", -1)], limit=12)
+    subtasks = perm.visible_tasks(ctx.db, ctx.user, {"parent_id": t.id})
     return {
         **_compact(ctx.db, t), "description": redact(t.description), "creator": t.creator.full_name,
         "start_date": t.start_date.isoformat() if t.start_date else None, "source": t.source,
@@ -131,10 +133,8 @@ class SearchArgs(Args):
 
 
 def search_tasks(ctx: ToolContext, a: SearchArgs) -> dict:
-    like = f"%{a.query}%"
-    q = perm.visible_tasks_query(ctx.db, ctx.user).where(
-        or_(Task.title.ilike(like), Task.description.ilike(like), Task.category.ilike(like)))
-    tasks = ctx.db.scalars(q.limit(a.limit)).all()
+    rx = {"$regex": re.escape(a.query), "$options": "i"}
+    tasks = perm.visible_tasks(ctx.db, ctx.user, {"$or": [{"title": rx}, {"description": rx}, {"category": rx}]})[: a.limit]
     return {"count": len(tasks), "tasks": [_compact(ctx.db, t) for t in tasks]}
 
 
@@ -143,14 +143,14 @@ class DailyArgs(Args):
 
 
 def daily_summary(ctx: ToolContext, a: DailyArgs) -> dict:
-    q = perm.visible_tasks_query(ctx.db, ctx.user)
+    extra = None
     if a.user_id is not None:
         if not perm.can_view_user(ctx.db, ctx.user, a.user_id):
             raise ToolError("Not accessible.")
-        q = q.where(Task.assignee_id == a.user_id)
+        extra = {"assignee_id": a.user_id}
     elif not ctx.user.is_manager:
-        q = q.where(Task.assignee_id == ctx.user.id)
-    tasks = ctx.db.scalars(q).all()
+        extra = {"assignee_id": ctx.user.id}
+    tasks = [t for t in perm.visible_tasks(ctx.db, ctx.user, extra) if t.intake_status != "declined"]
     today = date.today()
     open_ = [t for t in tasks if t.status != Status.APPROVED.value]
     out = {
@@ -176,7 +176,7 @@ def workload_overview(ctx: ToolContext, a: WorkloadArgs) -> dict:
     today = date.today()
     horizon = today + timedelta(days=a.days_ahead)
     rep = build_report(ctx.db, ctx.user, today - timedelta(days=30), today)
-    tasks = ctx.db.scalars(perm.visible_tasks_query(ctx.db, ctx.user)).all()
+    tasks = [t for t in perm.visible_tasks(ctx.db, ctx.user) if t.intake_status != "declined"]
     conflicts = []
     capacity = 6.0 * max(1, sum(1 for i in range(a.days_ahead) if (today + timedelta(days=i)).weekday() < 5))
     for row in rep["workload"]:
@@ -222,7 +222,7 @@ class NoArgs(Args):
 
 def list_people(ctx: ToolContext, a: NoArgs) -> dict:
     ids = perm.visible_user_ids(ctx.db, ctx.user)
-    users = ctx.db.scalars(select(User).where(User.id.in_(ids))).all()
+    users = ctx.db.find(User, {"_id": {"$in": ids}})
     out = [{"id": u.id, "name": u.full_name, "job_title": u.job_title, "role": u.role, "is_me": u.id == ctx.user.id}
            for u in sorted(users, key=lambda u: u.full_name)]
     if ctx.user.manager_id:
@@ -237,8 +237,8 @@ def review_brief(ctx: ToolContext, a: TaskIdArgs) -> dict:
         raise ToolError("Only the reviewing manager can request a review brief for this task.")
     if t.status != Status.SUBMITTED.value:
         raise ToolError(f"Task #{t.id} is not awaiting approval (status: {STATUS_LABELS[Status(t.status)]}).")
-    appr = ctx.db.scalar(select(Approval).where(Approval.task_id == t.id).order_by(Approval.id.desc()))
-    prior = ctx.db.scalars(select(Approval).where(Approval.task_id == t.id, Approval.decision == "changes_requested")).all()
+    appr = ctx.db.find_one(Approval, {"task_id": t.id}, sort=[("_id", -1)])
+    prior = ctx.db.find(Approval, {"task_id": t.id, "decision": "changes_requested"})
     data = get_task(ctx, a)
     data.update({
         "submission_note": redact(appr.submission_note if appr else ""),

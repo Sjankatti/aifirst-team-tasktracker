@@ -1,12 +1,11 @@
 import os
 import sys
-import tempfile
 from pathlib import Path
 
-_tmp = tempfile.mkdtemp()
 os.environ.update({
-    # Set TEST_DATABASE_URL to run the suite against PostgreSQL instead of a temp SQLite file
-    "DATABASE_URL": os.getenv("TEST_DATABASE_URL", f"sqlite:///{Path(_tmp) / 'test.db'}"),
+    # Set TEST_MONGODB_URI to run the suite against a real MongoDB instead of the in-memory mock
+    "MONGODB_URI": os.getenv("TEST_MONGODB_URI", "mongomock://"),
+    "MONGODB_DB": "tasktracker_test",
     "SCHEDULER_ENABLED": "false",
     "SEED_DEMO_DATA": "true",
     "LLM_PROVIDER": "none",
@@ -19,15 +18,15 @@ import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 from app.ai.llm import set_provider_override  # noqa: E402
-from app.db import Base, SessionLocal, engine  # noqa: E402
+from app.db import SessionLocal, drop_all, init_db  # noqa: E402
 from app.main import app  # noqa: E402
 from app.seed import seed  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
 def fresh_db():
-    Base.metadata.drop_all(engine)
-    Base.metadata.create_all(engine)
+    drop_all()
+    init_db()
     with SessionLocal() as db:
         seed(db)
     set_provider_override(None)

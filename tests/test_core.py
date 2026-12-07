@@ -1,7 +1,6 @@
 from datetime import date, timedelta
 
 from fastapi.testclient import TestClient
-from sqlalchemy import select
 
 from app.main import app
 from app.models import Task, User, utcnow
@@ -9,7 +8,7 @@ from app.services.reminders import run_reminders
 
 
 def task_id(db, title):
-    return db.scalar(select(Task.id).where(Task.title == title))
+    return db.find_one(Task, {"title": title}).id
 
 
 # ------------------------------------------------------------------ auth
@@ -46,7 +45,7 @@ def test_security_headers():
 # ------------------------------------------------------------------ access control
 
 def test_employee_sees_only_own_tasks(priya, db):
-    priya_id = db.scalar(select(User.id).where(User.email == "priya@example.com"))
+    priya_id = db.find_one(User, {"email": "priya@example.com"}).id
     tasks = priya.get("/api/tasks").json()["tasks"]
     assert tasks and all(t["assignee_id"] == priya_id or t["creator_id"] == priya_id for t in tasks)
     other = task_id(db, "Load test the reports API")  # Rahul's
@@ -61,7 +60,7 @@ def test_manager_cannot_see_other_team(manager, manager2, db):
 
 
 def test_employee_cannot_assign_or_manage_users(priya, db):
-    rahul_id = db.scalar(select(User.id).where(User.email == "rahul@example.com"))
+    rahul_id = db.find_one(User, {"email": "rahul@example.com"}).id
     assert priya.post("/api/tasks", json={"title": "Do this Rahul", "assignee_id": rahul_id}).status_code == 403
     assert priya.post("/api/users", json={"email": "x@example.com", "full_name": "X Y", "password": "Abcdefgh12"}).status_code == 403
 

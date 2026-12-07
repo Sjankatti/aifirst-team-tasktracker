@@ -6,8 +6,7 @@ from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from ..db import Session
 
 from .. import permissions as perm
 from ..db import get_db
@@ -45,7 +44,7 @@ def tasks_by_ids(ids: list[int] = Query(default=[]), user: User = Depends(curren
     """Drill-down: the underlying tasks behind a metric (permission-filtered)."""
     if len(ids) > 500:
         raise HTTPException(422, "Too many ids")
-    rows = db.scalars(perm.visible_tasks_query(db, user).where(Task.id.in_(ids or [-1]))).all()
+    rows = perm.visible_tasks(db, user, {"_id": {"$in": ids}}) if ids else []
     return {"tasks": [serialize(db, t, user) for t in rows]}
 
 
@@ -91,8 +90,7 @@ def save_summary(data: SummarySaveIn, manager: User = Depends(require_manager), 
 @router.get("/summaries")
 def list_summaries(user: User = Depends(current_user), db: Session = Depends(get_db)):
     ids = perm.visible_user_ids(db, user)
-    rows = db.scalars(select(PerformanceSummary).where(PerformanceSummary.subject_user_id.in_(ids))
-                      .order_by(PerformanceSummary.id.desc()).limit(50)).all()
+    rows = db.find(PerformanceSummary, {"subject_user_id": {"$in": ids}}, sort=[("_id", -1)], limit=50)
     return {"summaries": [{"id": r.id, "subject": r.subject.full_name, "period_start": r.period_start.isoformat(),
                            "period_end": r.period_end.isoformat(), "metrics": r.metrics, "task_ids": r.task_ids,
                            "note": r.note, "created_at": r.created_at.isoformat() + "Z"} for r in rows]}

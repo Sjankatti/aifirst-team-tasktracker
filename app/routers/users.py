@@ -1,8 +1,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from ..db import Session
 
 from .. import permissions as perm
 from ..db import get_db
@@ -21,15 +20,15 @@ router = APIRouter(prefix="/api/users", tags=["users"])
 def list_people(user: User = Depends(current_user), db: Session = Depends(get_db)):
     """People the user may see: managers see themselves + their team; employees see themselves + their manager."""
     ids = perm.visible_user_ids(db, user)
-    users = db.scalars(select(User).where(User.id.in_(ids)).order_by(User.full_name)).all()
+    users = db.find(User, {"_id": {"$in": ids}}, sort=[("full_name", 1)])
     out = []
     for u in users:
         row = {"id": u.id, "full_name": u.full_name, "role": u.role, "job_title": u.job_title, "is_active": u.is_active,
                "is_me": u.id == user.id}
         if user.is_manager:
             row["email"] = u.email
-            row["open_tasks"] = db.scalar(select(func.count(Task.id)).where(
-                Task.assignee_id == u.id, Task.status != Status.APPROVED.value)) or 0
+            row["open_tasks"] = db.count(Task, {"assignee_id": u.id, "status": {"$ne": Status.APPROVED.value},
+                                                "intake_status": {"$ne": "declined"}})
         out.append(row)
     mgr = db.get(User, user.manager_id) if user.manager_id else None
     return {"people": out, "assignable_ids": sorted(perm.assignable_user_ids(db, user)),

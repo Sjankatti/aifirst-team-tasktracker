@@ -238,3 +238,9 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 }
 @media print { .topbar, .assistant, .action-bar, .filters { display: none !important; } }
 h1[tabindex="-1"]:focus { outline: none; }
+
+/* New-employee sign-in details */
+.creds { display: grid; grid-template-columns: max-content 1fr; gap: .4rem 1rem; margin: 1rem 0; }
+.creds dt { font-weight: 600; }
+.creds dd { margin: 0; overflow-wrap: anywhere; }
+.creds code { font-size: .95rem; background: var(--surface-2, #f3f4f6); padding: .1rem .35rem; border-radius: 4px; }

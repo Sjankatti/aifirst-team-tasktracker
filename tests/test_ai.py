@@ -1,6 +1,5 @@
 from datetime import date, timedelta
 
-from sqlalchemy import select
 
 from app.ai.llm import LLMResponse, LLMUnavailable, Provider, ToolCall, set_provider_override
 from app.ai.privacy import redact
@@ -31,7 +30,7 @@ class DownLLM(Provider):
 
 
 def tid(db, title):
-    return db.scalar(select(Task.id).where(Task.title == title))
+    return db.find_one(Task, {"title": title}).id
 
 
 def test_no_approval_tool_exists():
@@ -39,25 +38,25 @@ def test_no_approval_tool_exists():
 
 
 def test_employee_does_not_get_manager_tools(db):
-    emp = db.scalar(select(User).where(User.email == "priya@example.com"))
+    emp = db.find_one(User, {"email": "priya@example.com"})
     names = {t["name"] for t in tool_schemas(emp)}
     assert "propose_assign_task" not in names and "review_brief" not in names
 
 
 def test_proposal_requires_confirmation(manager, db):
     due = (date.today() + timedelta(days=3)).isoformat()
-    rahul = db.scalar(select(User.id).where(User.email == "rahul@example.com"))
+    rahul = db.find_one(User, {"email": "rahul@example.com"}).id
     fake = ScriptedLLM([
         LLMResponse(tool_calls=[ToolCall("c1", "propose_create_task", {"title": "Write release notes", "due_date": due,
                                                                          "priority": "high", "assignee_id": rahul, "estimated_hours": 2})]),
         LLMResponse(text="I drafted the task; please confirm below."),
     ])
     set_provider_override(fake)
-    before = db.query(Task).count()
+    before = db.count(Task)
     r = manager.post("/api/ai/chat", json={"message": "make a release notes task for Rahul"}).json()
     assert r["provider"] == "fake" and len(r["proposals"]) == 1
     db.expire_all()
-    assert db.query(Task).count() == before  # nothing created yet
+    assert db.count(Task) == before  # nothing created yet
     pid = r["proposals"][0]["id"]
     c = manager.post(f"/api/ai/proposals/{pid}/confirm", json={"payload": {"title": "Write v2.4 release notes"}}).json()
     t = manager.get(f"/api/tasks/{c['result']['task_id']}").json()
@@ -65,14 +64,14 @@ def test_proposal_requires_confirmation(manager, db):
     assert any(e["via_ai"] for e in t["history"])
     # cannot confirm twice
     assert manager.post(f"/api/ai/proposals/{pid}/confirm").status_code == 409
-    actions = set(db.scalars(select(AuditEvent.action).where(AuditEvent.ai_related.is_(True))))
+    actions = set(db.distinct(AuditEvent, "action", {"ai_related": True}))
     assert {"ai.chat", "ai.tool_call", "ai.proposal.created", "ai.proposal.confirmed"} <= actions
 
 
 def test_backend_enforces_permissions_on_tool_calls(priya, db):
     other_team = tid(db, "Renew facilities contracts")
     rahuls = tid(db, "Load test the reports API")
-    rahul_id = db.scalar(select(User.id).where(User.email == "rahul@example.com"))
+    rahul_id = db.find_one(User, {"email": "rahul@example.com"}).id
     fake = ScriptedLLM([
         LLMResponse(tool_calls=[
             ToolCall("a", "get_task", {"task_id": other_team}),
