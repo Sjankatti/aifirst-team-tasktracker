@@ -50,7 +50,7 @@ def _database_url() -> str:
             url = re.sub(r"^postgres(ql)?(\+psycopg)?://", "postgresql+psycopg://", url)
             url = re.sub(r"([?&])(pgbouncer|connection_limit|pool_timeout)=[^&]*&?", r"\1", url).rstrip("?&")
             return url
-    if candidates[0]:
+    if "://" in candidates[0]:  # another explicit SQLAlchemy URL (e.g. sqlite:///...); placeholders are ignored
         return candidates[0]
     if os.getenv("VERCEL"):
         return "sqlite:////tmp/tasktracker.db"
