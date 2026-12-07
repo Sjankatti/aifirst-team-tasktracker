@@ -133,7 +133,7 @@ for r in (auth.router, users.router, tasks.router, reminders.router, reports.rou
 def health():
     with engine.connect() as c:
         c.execute(text("SELECT 1"))
-    return {"ok": True, "llm": settings.llm_provider if settings.llm_enabled else "builtin"}
+    return {"ok": True, "database": engine.dialect.name, "llm": settings.llm_provider if settings.llm_enabled else "builtin"}
 
 
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
