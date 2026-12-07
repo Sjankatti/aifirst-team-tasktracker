@@ -1,0 +1,7 @@
+tests/
+docs/
+scripts/
+*.db
+*.db-*
+__pycache__/
+.env

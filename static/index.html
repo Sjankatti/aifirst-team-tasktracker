@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TaskTracker</title>
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+
+  <header class="topbar" id="topbar" hidden>
+    <div class="topbar-inner">
+      <a class="brand" href="#/today" aria-label="TaskTracker home">
+        <span class="brand-mark" aria-hidden="true">✓</span><span>TaskTracker</span>
+      </a>
+      <button class="icon-btn nav-toggle" id="navToggle" aria-expanded="false" aria-controls="mainNav">
+        <span aria-hidden="true">☰</span><span class="sr-only">Menu</span>
+      </button>
+      <nav id="mainNav" class="mainnav" aria-label="Main">
+        <ul role="list">
+          <li><a href="#/today" data-nav="today">Today</a></li>
+          <li><a href="#/tasks" data-nav="tasks">Tasks</a></li>
+          <li data-role="manager"><a href="#/approvals" data-nav="approvals">Approvals <span class="pill" id="approvalCount" hidden></span></a></li>
+          <li data-role="manager"><a href="#/team" data-nav="team">Team</a></li>
+          <li><a href="#/reports" data-nav="reports">Reports</a></li>
+          <li><a href="#/reminders" data-nav="reminders">Reminders</a></li>
+          <li><a href="#/audit" data-nav="audit">Activity log</a></li>
+        </ul>
+      </nav>
+      <div class="topbar-actions">
+        <button class="btn btn-ai" id="assistantToggle" aria-expanded="false" aria-controls="assistant">
+          <span aria-hidden="true">✦</span> Assistant
+        </button>
+        <a class="icon-btn" href="#/reminders" id="bell" aria-label="Notifications">
+          <span aria-hidden="true">🔔</span><span class="badge" id="unreadCount" hidden></span>
+        </a>
+        <div class="usermenu">
+          <button class="icon-btn avatar" id="userBtn" aria-haspopup="true" aria-expanded="false" aria-controls="userMenu"></button>
+          <div class="menu" id="userMenu" hidden>
+            <p class="menu-name" id="menuName"></p>
+            <a href="#/settings">Settings &amp; reminders</a>
+            <button type="button" id="logoutBtn">Sign out</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="layout">
+    <main id="main" tabindex="-1" aria-live="off"></main>
+
+    <aside id="assistant" class="assistant" aria-label="AI assistant" hidden>
+      <div class="assistant-head">
+        <h2 id="assistantTitle">Assistant</h2>
+        <span class="provider" id="aiProvider"></span>
+        <button class="icon-btn" id="assistantClose" aria-label="Close assistant">✕</button>
+      </div>
+      <p class="assistant-note">Suggestions only. Nothing changes until you press <strong>Confirm</strong>. The assistant can never approve work.</p>
+      <div class="chat-log" id="chatLog" role="log" aria-live="polite" aria-relevant="additions"></div>
+      <div class="quick" id="quickPrompts" aria-label="Suggested prompts"></div>
+      <form class="chat-form" id="chatForm">
+        <label for="chatInput" class="sr-only">Message the assistant</label>
+        <textarea id="chatInput" rows="2" maxlength="4000" placeholder="e.g. Create a task to update the onboarding guide by Friday, 3 hours"></textarea>
+        <button class="btn btn-primary" type="submit" id="chatSend">Send</button>
+      </form>
+    </aside>
+  </div>
+
+  <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+  <dialog id="dialog" aria-labelledby="dialogTitle"></dialog>
+  <noscript><p class="noscript">TaskTracker needs JavaScript enabled.</p></noscript>
+</body>
+</html>
