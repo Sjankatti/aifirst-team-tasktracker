@@ -113,6 +113,10 @@ fieldset.field legend { margin-bottom: .35rem; font-size: .9rem; }
 .flag-overdue { background: var(--danger); color: #fff; }
 .flag-due_soon { background: var(--warn-soft); color: var(--warn); }
 .flag-ai { background: var(--violet-soft); color: var(--violet); }
+.flag-intake { background: var(--info-soft); color: var(--info); }
+.flag-declined { background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); }
+.callout-intake { background: var(--info-soft); border-left: 4px solid var(--info); margin-bottom: .75rem; }
+.callout-declined { background: var(--surface-2); border-left: 4px solid var(--muted); margin-bottom: .75rem; }
 
 /* Task lists */
 .task-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .5rem; }

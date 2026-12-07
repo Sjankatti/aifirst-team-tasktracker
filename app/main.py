@@ -36,14 +36,28 @@ def ensure_initialized() -> None:
     with _init_lock:
         if _initialized:
             return
-        init_db()
-        if settings.seed_demo_data:
-            with SessionLocal() as db:
-                if not db.scalar(select(func.count(User.id))):
-                    from .seed import seed
-                    seed(db)
-                    log.info("Seeded demo data (SEED_DEMO_DATA=true)")
+        if engine.dialect.name == "postgresql":
+            # Several serverless instances may start at once: serialise schema creation and seeding.
+            with engine.connect() as lock_conn:
+                lock_conn.execute(text("SELECT pg_advisory_lock(7310421)"))
+                try:
+                    _create_and_seed()
+                finally:
+                    lock_conn.execute(text("SELECT pg_advisory_unlock(7310421)"))
+                    lock_conn.commit()
+        else:
+            _create_and_seed()
         _initialized = True
+
+
+def _create_and_seed() -> None:
+    init_db()
+    if settings.seed_demo_data:
+        with SessionLocal() as db:
+            if not db.scalar(select(func.count(User.id))):
+                from .seed import seed
+                seed(db)
+                log.info("Seeded demo data (SEED_DEMO_DATA=true)")
 
 
 @asynccontextmanager

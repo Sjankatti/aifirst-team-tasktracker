@@ -28,7 +28,7 @@ def _dt_range(start: date, end: date) -> tuple[datetime, datetime]:
 
 def build_report(db: Session, viewer: User, start: date, end: date,
                  user_id: int | None = None, category: str | None = None) -> dict:
-    q = perm.visible_tasks_query(db, viewer)
+    q = perm.visible_tasks_query(db, viewer).where(Task.intake_status != "declined")
     if user_id is not None:
         perm.require(perm.can_view_user(db, viewer, user_id), "You cannot view that person's data")
         q = q.where(Task.assignee_id == user_id)

@@ -58,6 +58,22 @@ class PreferencesIn(Strict):
     overdue_reminders: bool | None = None
 
 
+class PasswordReset(Strict):
+    temporary_password: str = Field(min_length=10, max_length=200)
+
+
+class IntakeReviewIn(Strict):
+    decision: str = Field(pattern="^(accept|decline)$")
+    comment: str = Field(default="", max_length=2000)
+    assignee_id: int | None = None
+
+    @model_validator(mode="after")
+    def _reason(self):
+        if self.decision == "decline" and len(self.comment.strip()) < 3:
+            raise ValueError("Please give a reason for declining")
+        return self
+
+
 class PasswordChange(Strict):
     current_password: str
     new_password: str = Field(min_length=10, max_length=200)

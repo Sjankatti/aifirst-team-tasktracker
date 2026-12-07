@@ -7,11 +7,11 @@ from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..db import get_db
-from ..models import SessionToken, User, utcnow
+from ..models import User, utcnow
 from ..schemas import LoginIn, PasswordChange, PreferencesIn
 from ..security import (
-    create_session, current_user, destroy_session, find_user_by_email, get_session, hash_password,
-    validate_password_strength, verify_password,
+    SessionInfo, create_session, current_user, destroy_session, find_user_by_email, get_session, hash_password,
+    revoke_all_sessions, validate_password_strength, verify_password,
 )
 from ..services.audit import audit
 
@@ -21,7 +21,7 @@ _DUMMY_HASH = hash_password("timing-equaliser-Password1")
 
 def user_out(u: User) -> dict:
     return {"id": u.id, "email": u.email, "full_name": u.full_name, "role": u.role, "job_title": u.job_title,
-            "manager_id": u.manager_id, "is_active": u.is_active,
+            "manager_id": u.manager_id, "is_active": u.is_active, "must_change_password": bool(u.must_change_password),
             "preferences": {"notify_in_app": u.notify_in_app, "notify_email": u.notify_email,
                             "due_soon_hours": u.due_soon_hours, "overdue_reminders": u.overdue_reminders}}
 
@@ -54,14 +54,14 @@ def login(data: LoginIn, request: Request, response: Response, db: Session = Dep
 
 
 @router.post("/logout")
-def logout(request: Request, response: Response, sess: SessionToken = Depends(get_session), db: Session = Depends(get_db)):
+def logout(request: Request, response: Response, sess: SessionInfo = Depends(get_session), db: Session = Depends(get_db)):
     audit(db, sess.user_id, "auth.logout", "user", sess.user_id)
     destroy_session(db, request, response)
     return {"ok": True}
 
 
 @router.get("/me")
-def me(sess: SessionToken = Depends(get_session), user: User = Depends(current_user)):
+def me(sess: SessionInfo = Depends(get_session), user: User = Depends(current_user)):
     return {"user": user_out(user), "csrf_token": sess.csrf_token,
             "features": {"llm": settings.llm_enabled, "llm_provider": settings.llm_provider if settings.llm_enabled else "builtin",
                          "email": settings.email_enabled}}
@@ -77,11 +77,18 @@ def preferences(data: PreferencesIn, user: User = Depends(current_user), db: Ses
 
 
 @router.post("/password")
-def change_password(data: PasswordChange, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def change_password(data: PasswordChange, request: Request, response: Response,
+                    user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Any signed-in user (manager or employee) can change their own password."""
     if not verify_password(data.current_password, user.password_hash):
         raise HTTPException(400, "Current password is incorrect")
+    if data.new_password == data.current_password:
+        raise HTTPException(422, "The new password must be different from the current one")
     validate_password_strength(data.new_password)
     user.password_hash = hash_password(data.new_password)
+    user.must_change_password = False
+    revoke_all_sessions(user)  # signs out other devices
     audit(db, user.id, "user.password_changed", "user", user.id)
     db.commit()
-    return {"ok": True}
+    sess = create_session(db, user, request, response)  # keep this device signed in
+    return {"ok": True, "csrf_token": sess.csrf_token, "user": user_out(user)}

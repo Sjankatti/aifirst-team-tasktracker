@@ -15,7 +15,7 @@ from .. import permissions as perm
 from ..models import (
     STATUS_LABELS, Approval, Reminder, Status, Task, TaskComment, TaskEvent, User, utcnow,
 )
-from ..schemas import AssignIn, CommentIn, ReviewIn, StatusChange, SubmitIn, TaskCreate, TaskUpdate
+from ..schemas import AssignIn, CommentIn, IntakeReviewIn, ReviewIn, StatusChange, SubmitIn, TaskCreate, TaskUpdate
 from .audit import audit
 from .notify import notify
 
@@ -85,6 +85,7 @@ def create_task(db: Session, actor: User, data: TaskCreate, via_ai: bool = False
         category=data.category, estimated_hours=data.estimated_hours, start_date=data.start_date,
         due_date=data.due_date, reminder_at=data.reminder_at, assignee_id=assignee_id,
         creator_id=actor.id, parent_id=data.parent_id, source=source, status=Status.NOT_STARTED.value,
+        intake_status="pending" if (not actor.is_manager and actor.manager_id) else "not_required",
     )
     db.add(task)
     db.flush()
@@ -95,9 +96,10 @@ def create_task(db: Session, actor: User, data: TaskCreate, via_ai: bool = False
             notify(db, db.get(User, assignee_id), "assigned", f"New task: {task.title}",
                    f"{actor.full_name} assigned you a task due {task.due_date or 'with no due date'}.",
                    f"assigned:{task.id}:{assignee_id}:{utcnow().isoformat()}", task.id)
-    if source == "proposed" and actor.manager_id:
-        notify(db, db.get(User, actor.manager_id), "message", f"Unassigned task proposed: {task.title}",
-               f"{actor.full_name} proposed a task that needs an owner.", f"proposed:{task.id}", task.id)
+    if task.intake_status == "pending":
+        what = "proposed a task that needs an owner" if source == "proposed" else "added a task they will do"
+        notify(db, db.get(User, actor.manager_id), "approval_request", f"New task to review: {task.title}",
+               f"{actor.full_name} {what}. Accept or decline it on the Approvals page.", f"intake:{task.id}", task.id)
     _sync_task_reminder(db, task, actor)
     audit(db, actor.id, "task.create", "task", task.id, {"title": task.title, "via_ai": via_ai}, ai_related=via_ai)
     db.commit()
@@ -137,8 +139,14 @@ def update_task(db: Session, actor: User, task: Task, data: TaskUpdate, via_ai: 
     return task
 
 
+def _not_declined(task: Task) -> None:
+    if task.intake_status == "declined":
+        raise HTTPException(409, "This task was declined by a manager and is closed")
+
+
 def change_status(db: Session, actor: User, task: Task, data: StatusChange, via_ai: bool = False) -> Task:
     perm.require(perm.can_update_progress(db, actor, task), "You cannot change this task's status")
+    _not_declined(task)
     cur, new = Status(task.status), data.status
     if new == cur:
         return task
@@ -212,6 +220,7 @@ def _pending_approval(db: Session, task: Task) -> Approval | None:
 
 def submit(db: Session, actor: User, task: Task, data: SubmitIn) -> Task:
     perm.require(task.assignee_id == actor.id, "Only the assignee can submit this task for approval")
+    _not_declined(task)
     cur = Status(task.status)
     if cur not in SUBMITTABLE:
         raise HTTPException(409, f"A task that is {STATUS_LABELS[cur]} cannot be submitted")
@@ -268,6 +277,44 @@ def review(db: Session, actor: User, task: Task, data: ReviewIn) -> Task:
     return task
 
 
+def review_intake(db: Session, actor: User, task: Task, data: IntakeReviewIn) -> Task:
+    """Manager accepts or declines a task one of their employees created (human-only, no AI tool)."""
+    perm.require(perm.can_review_intake(db, actor, task), "Only the employee's manager can accept or decline this task")
+    if task.intake_status != "pending":
+        raise HTTPException(409, "This task is not waiting for acceptance")
+    now = utcnow()
+    task.intake_reviewed_by_id, task.intake_reviewed_at = actor.id, now
+    task.intake_note = data.comment.strip() or None
+    creator = db.get(User, task.creator_id)
+    if data.decision == "accept":
+        task.intake_status = "accepted"
+        target = data.assignee_id if data.assignee_id is not None else (task.assignee_id or task.creator_id)
+        if target != task.assignee_id:
+            perm.require(target in perm.assignable_user_ids(db, actor), "You can only assign to yourself or your team")
+            _event(db, task, actor, "assigned" if task.assignee_id is None else "reassigned",
+                   _name(db, task.assignee_id), _name(db, target), None)
+            task.assignee_id = target
+            _sync_task_reminder(db, task, actor)
+        if task.source == "proposed":
+            task.source = "assigned"
+        _event(db, task, actor, "task_accepted", "Awaiting acceptance", "Accepted", data.comment or None)
+        title, body = f"Task accepted: {task.title}", data.comment or f"{actor.full_name} accepted this task."
+    else:
+        task.intake_status = "declined"
+        for r in db.scalars(select(Reminder).where(Reminder.task_id == task.id, Reminder.status == "pending")):
+            r.status = "cancelled"
+        _event(db, task, actor, "task_declined", "Awaiting acceptance", "Declined", data.comment)
+        title, body = f"Task declined: {task.title}", data.comment
+    if data.comment.strip():
+        db.add(TaskComment(task_id=task.id, author_id=actor.id, body=data.comment.strip(), kind="review"))
+    task.updated_at = now
+    if creator and creator.id != actor.id:
+        notify(db, creator, "review_result", title, body, f"intake_result:{task.id}:{now.isoformat()}", task.id)
+    audit(db, actor.id, "task.intake_review", "task", task.id, {"decision": data.decision})
+    db.commit()
+    return task
+
+
 # ---------------------------------------------------------------- serialization
 
 def _name(db: Session, user_id: int | None) -> str:
@@ -279,7 +326,7 @@ def _name(db: Session, user_id: int | None) -> str:
 
 def flags(task: Task, today: date | None = None, due_soon_days: int = 2) -> dict:
     today = today or date.today()
-    open_ = task.status not in {Status.APPROVED.value}
+    open_ = task.status not in {Status.APPROVED.value} and task.intake_status != "declined"
     overdue = bool(task.due_date and open_ and task.status != Status.SUBMITTED.value and task.due_date < today)
     due_soon = bool(task.due_date and open_ and not overdue and task.status != Status.SUBMITTED.value
                     and today <= task.due_date <= today + timedelta(days=due_soon_days))
@@ -301,6 +348,9 @@ def serialize(db: Session, task: Task, viewer: User | None = None, detail: bool 
         "submitted_at": _iso(task.submitted_at), "completed_at": _iso(task.completed_at),
         "reviewed_by_name": _name(db, task.reviewed_by_id) if task.reviewed_by_id else None,
         "created_at": _iso(task.created_at), "updated_at": _iso(task.updated_at),
+        "intake_status": task.intake_status, "intake_note": task.intake_note,
+        "intake_reviewed_by_name": _name(db, task.intake_reviewed_by_id) if task.intake_reviewed_by_id else None,
+        "intake_reviewed_at": _iso(task.intake_reviewed_at),
         **flags(task),
     }
     if viewer is not None:
@@ -308,8 +358,9 @@ def serialize(db: Session, task: Task, viewer: User | None = None, detail: bool 
             "edit": perm.can_edit_core_fields(db, viewer, task),
             "progress": perm.can_update_progress(db, viewer, task),
             "assign": perm.is_manager_of_task(db, viewer, task),
-            "submit": task.assignee_id == viewer.id and Status(task.status) in SUBMITTABLE,
+            "submit": task.assignee_id == viewer.id and Status(task.status) in SUBMITTABLE and task.intake_status != "declined",
             "review": perm.can_review(db, viewer, task) and task.status == Status.SUBMITTED.value,
+            "intake_review": task.intake_status == "pending" and perm.can_review_intake(db, viewer, task),
             "transitions": _allowed_transitions(db, viewer, task),
         }
     if detail:
@@ -332,6 +383,8 @@ def serialize(db: Session, task: Task, viewer: User | None = None, detail: bool 
 
 
 def _allowed_transitions(db: Session, viewer: User, task: Task) -> list[str]:
+    if task.intake_status == "declined":
+        return []
     cur = Status(task.status)
     if cur == Status.SUBMITTED and viewer.id != task.assignee_id:
         return []

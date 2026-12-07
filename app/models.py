@@ -60,6 +60,8 @@ class User(Base):
     job_title: Mapped[str | None] = mapped_column(String(120), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     failed_logins: Mapped[int] = mapped_column(Integer, default=0)
+    session_version: Mapped[int] = mapped_column(Integer, default=0)  # bump to sign out everywhere
+    must_change_password: Mapped[bool] = mapped_column(Boolean, default=False)
     locked_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     # Reminder preferences
     notify_in_app: Mapped[bool] = mapped_column(Boolean, default=True)
@@ -73,17 +75,6 @@ class User(Base):
     @property
     def is_manager(self) -> bool:
         return self.role == Role.MANAGER.value
-
-
-class SessionToken(Base):
-    __tablename__ = "sessions"
-    id: Mapped[str] = mapped_column(String(64), primary_key=True)  # SHA-256 of cookie token
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
-    csrf_token: Mapped[str] = mapped_column(String(64))
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
-    expires_at: Mapped[datetime] = mapped_column(DateTime)
-    ip: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    user_agent: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
 
 class Task(Base):
@@ -105,6 +96,11 @@ class Task(Base):
     # assigned = by a manager; self = employee-identified; proposed = unassigned, awaiting manager
     source: Mapped[str] = mapped_column(String(20), default="assigned")
     requires_review: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Manager acceptance of employee-created tasks: not_required | pending | accepted | declined
+    intake_status: Mapped[str] = mapped_column(String(20), default="not_required", index=True)
+    intake_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    intake_reviewed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    intake_reviewed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     submitted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # approval time
     reviewed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)

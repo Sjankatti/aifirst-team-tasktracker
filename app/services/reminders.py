@@ -44,7 +44,7 @@ def run_reminders(db: Session, now: datetime | None = None) -> dict:
             # If throttled, it stays pending and is retried next cycle.
 
     tasks = db.scalars(select(Task).where(Task.status.in_(ACTIVE), Task.due_date.is_not(None),
-                                          Task.assignee_id.is_not(None))).all()
+                                          Task.assignee_id.is_not(None), Task.intake_status != "declined")).all()
     for t in tasks:
         user = db.get(User, t.assignee_id)
         if not user or not user.is_active:

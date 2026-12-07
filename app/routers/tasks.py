@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from .. import permissions as perm
 from ..db import get_db
 from ..models import Approval, Status, Task, User
-from ..schemas import AssignIn, CommentIn, ReviewIn, StatusChange, SubmitIn, TaskCreate, TaskUpdate
+from ..schemas import AssignIn, CommentIn, IntakeReviewIn, ReviewIn, StatusChange, SubmitIn, TaskCreate, TaskUpdate
 from ..security import current_user, require_manager
 from ..services import tasks as svc
 
@@ -69,7 +69,7 @@ def daily(user: User = Depends(current_user), db: Session = Depends(get_db), tea
     stmt = perm.visible_tasks_query(db, user)
     if not (team and user.is_manager):
         stmt = stmt.where(Task.assignee_id == user.id)
-    tasks = [t for t in db.scalars(stmt) if t.status != Status.APPROVED.value]
+    tasks = [t for t in db.scalars(stmt) if t.status != Status.APPROVED.value and t.intake_status != "declined"]
     today = date.today()
     out = {k: [] for k in ["overdue", "due_today", "due_soon", "blocked", "needs_changes", "in_progress", "not_started", "awaiting_approval"]}
     for t in sorted(tasks, key=lambda t: (t.due_date or date.max, PRIO_ORDER.get(t.priority, 9))):
@@ -96,9 +96,16 @@ def daily(user: User = Depends(current_user), db: Session = Depends(get_db), tea
         for t in db.scalars(perm.visible_tasks_query(db, user).where(Task.status == Status.SUBMITTED.value)):
             if perm.can_review(db, user, t):
                 review_queue.append(svc.serialize(db, t, user))
+    intake_queue = [svc.serialize(db, t, user) for t in _intake_pending(db, user)] if user.is_manager else []
     done_recent = sum(1 for t in db.scalars(stmt.where(Task.completed_at.is_not(None)))
                       if t.completed_at.date() >= today - timedelta(days=7))
-    return {"today": today.isoformat(), "sections": out, "review_queue": review_queue, "approved_last_7_days": done_recent}
+    return {"today": today.isoformat(), "sections": out, "review_queue": review_queue, "intake_queue": intake_queue,
+            "approved_last_7_days": done_recent}
+
+
+def _intake_pending(db: Session, manager: User) -> list[Task]:
+    rows = db.scalars(perm.visible_tasks_query(db, manager).where(Task.intake_status == "pending").order_by(Task.created_at)).all()
+    return [t for t in rows if perm.can_review_intake(db, manager, t)]
 
 
 @router.get("/approvals")
@@ -110,7 +117,8 @@ def approvals(manager: User = Depends(require_manager), db: Session = Depends(ge
         a = db.scalar(select(Approval).where(Approval.task_id == t.id, Approval.decision == "pending").order_by(Approval.id.desc()))
         out.append({**svc.serialize(db, t, manager), "submission_note": a.submission_note if a else ""})
     recent = db.scalars(select(Approval).where(Approval.reviewer_id == manager.id).order_by(Approval.decided_at.desc()).limit(15)).all()
-    return {"pending": out, "recent_decisions": [
+    intake = [svc.serialize(db, t, manager) for t in _intake_pending(db, manager)]
+    return {"pending": out, "intake_pending": intake, "recent_decisions": [
         {"task_id": a.task_id, "task_title": db.get(Task, a.task_id).title, "decision": a.decision,
          "comment": a.decision_comment, "decided_at": a.decided_at.isoformat() + "Z" if a.decided_at else None}
         for a in recent]}
@@ -161,3 +169,10 @@ def submit(task_id: int, data: SubmitIn, user: User = Depends(current_user), db:
 def review(task_id: int, data: ReviewIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     t = perm.get_visible_task(db, user, task_id)
     return svc.serialize(db, svc.review(db, user, t, data), user, detail=True)
+
+
+@router.post("/{task_id}/intake")
+def intake(task_id: int, data: IntakeReviewIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Manager accepts or declines a task created by one of their employees."""
+    t = perm.get_visible_task(db, user, task_id)
+    return svc.serialize(db, svc.review_intake(db, user, t, data), user, detail=True)

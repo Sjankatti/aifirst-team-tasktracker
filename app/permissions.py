@@ -89,6 +89,13 @@ def can_review(db: Session, user: User, task: Task) -> bool:
     return task.assignee_id in set(team_ids(db, user)) or (task.creator_id == user.id and task.assignee_id is not None)
 
 
+def can_review_intake(db: Session, user: User, task: Task) -> bool:
+    """Accept/decline a task an employee created: only that employee's manager."""
+    if not user.is_manager or task.creator_id == user.id:
+        return False
+    return task.creator_id in set(team_ids(db, user))
+
+
 def can_view_user(db: Session, viewer: User, target_id: int) -> bool:
     return target_id in visible_user_ids(db, viewer)
 

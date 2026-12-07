@@ -35,6 +35,8 @@ function flagBadges(t) {
   let h = "";
   if (t.overdue) h += `<span class="flag flag-overdue">Overdue</span>`;
   else if (t.due_soon && t.due_date !== todayISO()) h += `<span class="flag flag-due_soon">Due soon</span>`;
+  if (t.intake_status === "pending") h += `<span class="flag flag-intake">Awaiting manager acceptance</span>`;
+  else if (t.intake_status === "declined") h += `<span class="flag flag-declined">Declined</span>`;
   return h;
 }
 const initials = (n) => n.split(/\s+/).map((x) => x[0]).slice(0, 2).join("").toUpperCase();
@@ -143,6 +145,7 @@ const routes = [
   [/^#\/reports$/, pageReports, "Reports"],
   [/^#\/reminders$/, pageReminders, "Reminders"],
   [/^#\/settings$/, pageSettings, "Settings"],
+  [/^#\/password$/, pageSettings, "Change password"],
   [/^#\/audit$/, pageAudit, "Activity log"],
 ];
 
@@ -156,6 +159,7 @@ async function router() {
   const [re, fn, title, needsAuth = true, mgrOnly = false] = match;
   if (needsAuth && !S.user) { location.hash = "#/login"; return; }
   if (mgrOnly && !isMgr()) { location.hash = "#/today"; return; }
+  if (S.user && S.user.must_change_password && hash !== "#/password") { location.hash = "#/password"; return; }
   $("#topbar").hidden = !S.user;
   $$(".mainnav a").forEach((a) => a.toggleAttribute("aria-current", false));
   const navKey = hash.split("/")[1];
@@ -198,7 +202,8 @@ async function refreshCounts() {
     $("#bell").setAttribute("aria-label", `Notifications, ${n.unread} unread`);
     if (isMgr()) {
       const a = await api("GET", "/api/tasks/approvals");
-      const p = $("#approvalCount"); p.hidden = !a.pending.length; p.textContent = a.pending.length;
+      const total = a.pending.length + (a.intake_pending || []).length;
+      const p = $("#approvalCount"); p.hidden = !total; p.textContent = total;
     }
   } catch { /* non-critical */ }
 }
@@ -232,7 +237,7 @@ function pageLogin() {
         S.user = r.user; S.csrf = r.csrf_token;
         const me = await api("GET", "/api/auth/me"); S.features = me.features;
       });
-      setupShell(); location.hash = "#/today";
+      setupShell(); location.hash = S.user.must_change_password ? "#/password" : "#/today";
     } catch (e) { formError(f, e.message); f.password.value = ""; f.password.focus(); }
   });
 }
@@ -264,8 +269,10 @@ async function pageToday() {
       ${tile(s.due_today.length, "Due today", "t-warn", "#/tasks")}
       ${tile(s.due_soon.length, "Due soon", "t-warn", "#/tasks?flag=due_soon")}
       ${tile(s.blocked.length, "Blocked", "t-danger", "#/tasks?flag=blocked")}
-      ${tile(isMgr() ? d.review_queue.length : s.awaiting_approval.length, isMgr() ? "To review" : "Awaiting approval", "t-violet", isMgr() ? "#/approvals" : "#/tasks?flag=awaiting_approval")}
+      ${tile(isMgr() ? d.review_queue.length + d.intake_queue.length : s.awaiting_approval.length, isMgr() ? "To review" : "Awaiting approval", "t-violet", isMgr() ? "#/approvals" : "#/tasks?flag=awaiting_approval")}
     </div>
+    ${isMgr() && d.intake_queue.length ? `<section class="card" aria-labelledby="h-iq"><h2 id="h-iq">New tasks from your team to accept <span class="count">${d.intake_queue.length}</span></h2>
+      <ul class="task-list" role="list">${d.intake_queue.map((t) => taskItem(t)).join("")}</ul><p class="small"><a href="#/approvals">Review them on the Approvals page</a></p></section><br>` : ""}
     ${isMgr() && d.review_queue.length ? `<section class="card" aria-labelledby="h-rq"><h2 id="h-rq">Waiting for your review <span class="count">${d.review_queue.length}</span></h2>
       <ul class="task-list" role="list">${d.review_queue.map((t) => taskItem(t)).join("")}</ul></section><br>` : ""}
     ${total === 0 ? `<div class="card">${emptyHtml("🌤", team ? "Your team has no open tasks." : "No open tasks. Enjoy the calm — or add something you're working on.", `<a class="btn btn-primary" href="#/tasks/new">Add a task</a>`)}</div>` :
@@ -339,7 +346,8 @@ async function pageTaskForm(id) {
               ${people.people.filter((u) => people.assignable_ids.includes(u.id)).map((u) => `<option value="${u.id}">${esc(u.full_name)}${u.is_me ? " (me)" : ""}</option>`).join("")}</select></div>`
           : `<fieldset class="field"><legend><strong>Who will do it?</strong></legend>
               <label class="check"><input type="radio" name="mode" value="self" checked> I'll do it myself</label>
-              <label class="check"><input type="radio" name="mode" value="proposed"> Unassigned — propose to my manager</label></fieldset>`) : ""}
+              <label class="check"><input type="radio" name="mode" value="proposed"> Unassigned — propose to my manager</label>
+              <span class="hint">Your manager will be asked to accept the task.</span></fieldset>`) : ""}
         <div class="field"><label for="priority">Priority</label><select id="priority" name="priority" ${coreDisabled}>${["low", "medium", "high", "urgent"].map((p) => `<option ${(t?.priority || "medium") === p ? "selected" : ""}>${p}</option>`).join("")}</select></div>
         <div class="field"><label for="category">Category</label><input id="category" name="category" required maxlength="60" value="${esc(t?.category || "General")}" list="catList" ${coreDisabled}>
           <datalist id="catList">${["General", "Development", "QA", "Design", "Reporting", "Data", "Research", "Admin", "Documentation", "Meetings", "Teaching"].map((c) => `<option value="${c}">`).join("")}</datalist></div>
@@ -388,10 +396,15 @@ async function pageTaskDetail(id) {
   S.ctxTaskId = t.id; S.ctxCanReview = t.can.review;
   const people = t.can.assign ? await getPeople() : null;
   const evLabel = { created: "Created", status_changed: "Status changed", assigned: "Assigned", reassigned: "Reassigned", updated: "Updated", commented: "Commented",
-    submitted: "Submitted for approval", approved: "Approved", changes_requested: "Changes requested" };
+    submitted: "Submitted for approval", approved: "Approved", changes_requested: "Changes requested",
+    task_accepted: "Accepted by manager", task_declined: "Declined by manager" };
   main().innerHTML = `<nav aria-label="Breadcrumb" class="small"><a href="#/tasks">Tasks</a> › #${t.id}</nav>
     <div class="page-head"><div><h1>${esc(t.title)}</h1>
       <div class="task-meta">${statusBadge(t.status)} ${flagBadges(t)} ${prioBadge(t.priority)} <span>${esc(t.category)}</span> <span>${esc(relDue(t.due_date))}</span></div></div></div>
+    ${t.intake_status === "pending" ? `<div class="callout callout-intake" role="status"><strong>Awaiting manager acceptance.</strong> ${esc(t.creator_name)} created this task; their manager will accept or decline it.
+      ${t.can.intake_review ? `<div class="action-bar"><button class="btn btn-primary" id="intakeAccept">Accept task</button><button class="btn btn-danger" id="intakeDecline">Decline</button></div>` : ""}</div>` : ""}
+    ${t.intake_status === "declined" ? `<div class="callout callout-declined" role="status"><strong>Declined</strong> by ${esc(t.intake_reviewed_by_name || "manager")} on ${fmtDateTime(t.intake_reviewed_at)}${t.intake_note ? `: “${esc(t.intake_note)}”` : ""}. This task is closed.</div>` : ""}
+    ${t.intake_status === "accepted" ? `<p class="small muted">Accepted by ${esc(t.intake_reviewed_by_name || "manager")} on ${fmtDateTime(t.intake_reviewed_at)}${t.intake_note ? `: “${esc(t.intake_note)}”` : ""}</p>` : ""}
     <div class="action-bar" role="toolbar" aria-label="Task actions">
       ${t.can.progress ? t.can.transitions.map((s) => `<button class="btn" data-status="${s}">${actionLabel(t, s)}</button>`).join("") : ""}
       ${t.can.submit ? `<button class="btn btn-primary" id="submitBtn">Submit for approval</button>` : ""}
@@ -457,6 +470,8 @@ async function pageTaskDetail(id) {
       <textarea id="rcom" name="comment" maxlength="5000" ${decision !== "approve" ? "required minlength=3" : ""}></textarea></div>`,
     onSubmit: async (f) => { await api("POST", `/api/tasks/${id}/review`, { decision, comment: f.comment.value }); toast(decision === "approve" ? "Approved" : "Changes requested"); refresh(); } });
   $("#approveBtn")?.addEventListener("click", () => review("approve"));
+  $("#intakeAccept")?.addEventListener("click", () => intakeDialog(t, "accept", refresh));
+  $("#intakeDecline")?.addEventListener("click", () => intakeDialog(t, "decline", refresh));
   $("#changesBtn")?.addEventListener("click", () => review("request_changes"));
   $("#assignBtn")?.addEventListener("click", () => openDialog({ title: t.assignee_id ? "Reassign task" : "Assign task", submitLabel: "Save",
     body: `<div class="field"><label for="anew">Assign to</label><select id="anew" name="assignee_id" required><option value="">Choose a person…</option>
@@ -477,10 +492,35 @@ async function pageTaskDetail(id) {
   $("#aiReview")?.addEventListener("click", () => askAssistant(`Give me a neutral review brief for the submission on task #${t.id} with suggested review questions.`));
 }
 
+async function intakeDialog(t, decision, done) {
+  const people = decision === "accept" ? await getPeople() : null;
+  const options = people ? people.people.filter((u) => people.assignable_ids.includes(u.id)) : [];
+  const defaultId = t.assignee_id || t.creator_id;
+  openDialog({ title: decision === "accept" ? `Accept “${t.title}”` : `Decline “${t.title}”`,
+    submitLabel: decision === "accept" ? "Accept task" : "Decline task", danger: decision !== "accept",
+    body: `<p class="small muted">Created by ${esc(t.creator_name)}. Your decision is recorded with your name and the time, and ${esc(t.creator_name)} is notified.</p>
+      ${decision === "accept" ? `<div class="field"><label for="iassign">Owner</label><select id="iassign" name="assignee_id">${options.map((u) => `<option value="${u.id}" ${u.id === defaultId ? "selected" : ""}>${esc(u.full_name)}${u.is_me ? " (me)" : ""}</option>`).join("")}</select></div>` : ""}
+      <div class="field"><label for="icom">${decision === "accept" ? "Comment (optional)" : "Reason for declining"}${decision !== "accept" ? ' <span class="req" aria-hidden="true">*</span>' : ""}</label>
+      <textarea id="icom" name="comment" maxlength="2000" ${decision !== "accept" ? "required minlength=3" : ""}></textarea></div>`,
+    onSubmit: async (f) => {
+      const body = { decision, comment: f.comment.value };
+      if (f.assignee_id) body.assignee_id = Number(f.assignee_id.value);
+      await api("POST", `/api/tasks/${t.id}/intake`, body);
+      toast(decision === "accept" ? "Task accepted" : "Task declined");
+      refreshCounts(); done();
+    } });
+}
+
 async function pageApprovals() {
   const d = await api("GET", "/api/tasks/approvals");
-  main().innerHTML = `<div class="page-head"><div><h1>Approvals</h1><p class="muted">Work your team has submitted. Only you can approve or request changes.</p></div></div>
-    <section class="card" aria-labelledby="h-pend"><h2 id="h-pend">Waiting for review <span class="count">${d.pending.length}</span></h2>
+  main().innerHTML = `<div class="page-head"><div><h1>Approvals</h1><p class="muted">Tasks your team created and work they submitted. Only you can accept, approve or request changes.</p></div></div>
+    <section class="card" aria-labelledby="h-intake"><h2 id="h-intake">New tasks created by your team <span class="count">${d.intake_pending.length}</span></h2>
+    ${d.intake_pending.length ? `<ul class="task-list" role="list">${d.intake_pending.map((t) => `<li class="task-item"><div><a class="title" href="#/tasks/${t.id}">${esc(t.title)}</a> <span class="muted small mono">#${t.id}</span>
+        <div class="task-meta"><span>Created by ${esc(t.creator_name)}</span><span>${t.source === "proposed" ? "Unassigned — needs an owner" : `Will be done by ${esc(t.assignee_name)}`}</span>${prioBadge(t.priority)}<span>${esc(relDue(t.due_date))}</span>${t.estimated_hours != null ? `<span>${t.estimated_hours}h est.</span>` : ""}</div>
+        ${t.description ? `<p class="small">${esc(t.description.slice(0, 220))}${t.description.length > 220 ? "…" : ""}</p>` : ""}</div>
+        <div class="task-side"><button class="btn btn-sm btn-primary" data-accept="${t.id}">Accept</button><button class="btn btn-sm btn-danger" data-decline="${t.id}">Decline</button></div></li>`).join("")}</ul>`
+      : emptyHtml("📥", "No new employee-created tasks to accept.")}</section><br>
+    <section class="card" aria-labelledby="h-pend"><h2 id="h-pend">Completed work waiting for approval <span class="count">${d.pending.length}</span></h2>
     ${d.pending.length ? `<ul class="task-list" role="list">${d.pending.map((t) => `<li class="task-item"><div><a class="title" href="#/tasks/${t.id}">${esc(t.title)}</a> <span class="muted small mono">#${t.id}</span>
         <div class="task-meta"><span>👤 ${esc(t.assignee_name)}</span><span>Submitted ${fmtDateTime(t.submitted_at)}</span><span>${relDue(t.due_date)}</span>
         ${t.estimated_hours != null ? `<span>${t.estimated_hours}h est. / ${t.actual_hours ?? "?"}h actual</span>` : ""}</div>
@@ -491,6 +531,9 @@ async function pageApprovals() {
     ${d.recent_decisions.length ? `<div class="table-wrap"><table><thead><tr><th>Task</th><th>Decision</th><th>Comment</th><th>When</th></tr></thead><tbody>
       ${d.recent_decisions.map((r) => `<tr><td><a href="#/tasks/${r.task_id}">${esc(r.task_title)}</a></td><td>${statusBadge(r.decision === "approved" ? "approved" : "needs_changes")}</td><td>${esc(r.comment || "—")}</td><td>${fmtDateTime(r.decided_at)}</td></tr>`).join("")}</tbody></table></div>` : `<p class="muted small">No decisions yet.</p>`}</section>`;
   $$("[data-brief]").forEach((b) => b.addEventListener("click", () => askAssistant(`Give me a neutral review brief for the submission on task #${b.dataset.brief} with suggested review questions.`)));
+  const byId = Object.fromEntries(d.intake_pending.map((t) => [t.id, t]));
+  $$("[data-accept]").forEach((b) => b.addEventListener("click", () => intakeDialog(byId[b.dataset.accept], "accept", pageApprovals)));
+  $$("[data-decline]").forEach((b) => b.addEventListener("click", () => intakeDialog(byId[b.dataset.decline], "decline", pageApprovals)));
 }
 
 async function pageTeam() {
@@ -500,7 +543,7 @@ async function pageTeam() {
     <div class="table-wrap"><table><caption class="sr-only">Team members</caption><thead><tr><th>Name</th><th>Role</th><th>Email</th><th class="num">Open tasks</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody>
     ${d.people.map((u) => `<tr><td><strong>${esc(u.full_name)}</strong>${u.is_me ? " (you)" : ""}<div class="small muted">${esc(u.job_title || "")}</div></td><td>${esc(u.role)}</td><td>${esc(u.email)}</td>
       <td class="num"><a href="#/tasks?assignee_id=${u.id}" aria-label="${u.open_tasks} open tasks for ${esc(u.full_name)}">${u.open_tasks}</a></td><td>${u.is_active ? "Active" : "<strong>Deactivated</strong>"}</td>
-      <td>${u.is_me ? "" : `<button class="btn btn-sm" data-toggle="${u.id}" data-active="${u.is_active}">${u.is_active ? "Deactivate" : "Reactivate"}</button>`}</td></tr>`).join("")}</tbody></table></div>
+      <td>${u.is_me ? `<a class="btn btn-sm" href="#/password">Change my password</a>` : `<button class="btn btn-sm" data-reset="${u.id}" data-name="${esc(u.full_name)}">Reset password</button> <button class="btn btn-sm" data-toggle="${u.id}" data-active="${u.is_active}">${u.is_active ? "Deactivate" : "Reactivate"}</button>`}</td></tr>`).join("")}</tbody></table></div>
     ${d.people.length <= 1 ? emptyHtml("👥", "You don't manage anyone yet. Add your first employee.") : ""}`;
   $("#addEmp").addEventListener("click", () => openDialog({ title: "Add employee", submitLabel: "Add employee",
     body: `<div class="field"><label for="nname">Full name *</label><input id="nname" name="full_name" required minlength="2" maxlength="120" autocomplete="off"></div>
@@ -513,6 +556,11 @@ async function pageTeam() {
       await api("POST", "/api/users", { full_name: f.full_name.value, email: f.email.value, job_title: f.job_title.value || null, role: f.role.value, password: f.password.value });
       toast("Employee added"); pageTeam();
     } }));
+  $$("[data-reset]").forEach((b) => b.addEventListener("click", () => openDialog({ title: `Reset password for ${b.dataset.name}`, submitLabel: "Set temporary password",
+    body: `<p class="small muted">${esc(b.dataset.name)} will be signed out everywhere and must choose a new password at their next sign-in. Share the temporary password securely.</p>
+      <div class="field"><label for="tpw">Temporary password *</label><span class="hint" id="tpwh">At least 10 characters with upper-case, lower-case and a digit.</span>
+      <input id="tpw" name="temporary_password" type="text" required minlength="10" maxlength="200" autocomplete="off" pattern="(?=.*[a-z])(?=.*[A-Z])(?=.*\\d).{10,}" data-hint="tpwh" aria-describedby="tpwh"></div>`,
+    onSubmit: async (f) => { await api("POST", `/api/users/${b.dataset.reset}/reset-password`, { temporary_password: f.temporary_password.value }); toast(`Temporary password set for ${b.dataset.name}`); } })));
   $$("[data-toggle]").forEach((b) => b.addEventListener("click", async () => {
     const active = b.dataset.active === "true";
     try { await withBusy(b, () => api("PATCH", `/api/users/${b.dataset.toggle}`, { is_active: !active })); toast(active ? "Employee deactivated" : "Employee reactivated"); pageTeam(); }
@@ -661,8 +709,12 @@ async function pageReminders() {
 
 async function pageSettings() {
   const p = S.user.preferences;
-  main().innerHTML = `<div class="page-head"><h1>Settings</h1></div><div class="grid grid-2">
-    <form class="card" id="prefForm" novalidate><h2>Reminder preferences</h2>
+  const forced = S.user.must_change_password;
+  const pwOnly = location.hash.startsWith("#/password");
+  main().innerHTML = `<div class="page-head"><div><h1>${pwOnly ? "Change password" : "Settings"}</h1><p class="muted">${esc(S.user.full_name)} · ${esc(S.user.email)}</p></div></div>
+    ${forced ? `<div class="callout callout-intake" role="alert"><strong>Please choose a new password.</strong> Your password was set by your manager; you need to change it before continuing.</div><br>` : ""}
+    <div class="grid grid-2">
+    <form class="card" id="prefForm" novalidate ${pwOnly ? "hidden" : ""}><h2>Reminder preferences</h2>
       <label class="check"><input type="checkbox" name="notify_in_app" ${p.notify_in_app ? "checked" : ""}> Show reminders in the app</label>
       <label class="check"><input type="checkbox" name="notify_email" ${p.notify_email ? "checked" : ""} ${S.features.email ? "" : "disabled"}> Also send by email ${S.features.email ? "" : '<span class="muted small">(email not configured on this server)</span>'}</label>
       <label class="check"><input type="checkbox" name="overdue_reminders" ${p.overdue_reminders ? "checked" : ""}> Daily reminder for overdue tasks</label>
@@ -671,6 +723,7 @@ async function pageSettings() {
     <form class="card" id="pwForm" novalidate><h2>Change password</h2>
       <div class="field"><label for="cpw">Current password</label><input id="cpw" name="current_password" type="password" required autocomplete="current-password"></div>
       <div class="field"><label for="npw2">New password</label><span class="hint" id="pwh2">10+ characters, with upper-case, lower-case and a digit.</span><input id="npw2" name="new_password" type="password" required minlength="10" autocomplete="new-password" pattern="(?=.*[a-z])(?=.*[A-Z])(?=.*\\d).{10,}" data-hint="pwh2" aria-describedby="pwh2"></div>
+      <div class="field"><label for="npw3">Confirm new password</label><input id="npw3" name="confirm_password" type="password" required minlength="10" autocomplete="new-password"></div>
       <button class="btn btn-primary" type="submit" id="pwSave">Change password</button></form></div>`;
   $("#prefForm").addEventListener("submit", async (ev) => {
     ev.preventDefault(); const f = ev.target; if (!validateForm(f)) return;
@@ -682,8 +735,13 @@ async function pageSettings() {
   });
   $("#pwForm").addEventListener("submit", async (ev) => {
     ev.preventDefault(); const f = ev.target; if (!validateForm(f)) return;
-    try { await withBusy($("#pwSave"), () => api("POST", "/api/auth/password", { current_password: f.current_password.value, new_password: f.new_password.value })); toast("Password changed"); f.reset(); }
-    catch (e) { formError(f, e.message); }
+    if (f.new_password.value !== f.confirm_password.value) { validateForm(f, () => ({ confirm_password: "The passwords don't match." })); return; }
+    try {
+      const r = await withBusy($("#pwSave"), () => api("POST", "/api/auth/password", { current_password: f.current_password.value, new_password: f.new_password.value }));
+      S.csrf = r.csrf_token; S.user = r.user;
+      toast("Password changed. Other devices have been signed out."); f.reset();
+      if (forced) location.hash = "#/today";
+    } catch (e) { formError(f, e.message); }
   });
 }
 
