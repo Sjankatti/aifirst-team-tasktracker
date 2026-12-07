@@ -1,218 +1,29 @@
 [
- {
-  "name": "Dr. Prakash S",
-  "email": "prakash.s@aifirst.dsu",
-  "role": "manager",
-  "title": "Manager",
-  "group": "Manager",
-  "password_hash": "scrypt$16384$8$1$EOCUlLxPNV/UnW+N1uEmMw==$pyGrNYOaFGL/DMMJIBcTJh6edU+p4hxEE2wFdzAfpN8="
- },
- {
-  "name": "Dr. Viswanathan R",
-  "email": "viswanathan.r@aifirst.dsu",
-  "role": "employee",
-  "title": "Team Lead",
-  "group": "Team Lead",
-  "password_hash": "scrypt$16384$8$1$sMUPBvAIl45C7K5W4n9Rfg==$t/cEhGOG923sp4vTaCUL2zap6hyJdEXjcojhCAizEHk="
- },
- {
-  "name": "Dr. Bahubali Shiragapur",
-  "email": "bahubali.shiragapur@aifirst.dsu",
-  "role": "employee",
-  "title": "Team Lead",
-  "group": "Team Lead",
-  "password_hash": "scrypt$16384$8$1$V0UkaSeoaGWhtLLx5FA2nw==$dsqHvUpK9bt7zoXeBPgP/0zFEn2+quT3YXJ7oPSindY="
- },
- {
-  "name": "Dr. Godfrey",
-  "email": "godfrey@aifirst.dsu",
-  "role": "employee",
-  "title": "Team Lead",
-  "group": "Team Lead",
-  "password_hash": "scrypt$16384$8$1$LNyEyuMJkJx0ZCp8Wni6tQ==$J5RTyTRwQQHzg98JLaLcRGiolNhzzuzz1S5+dFySVuY="
- },
- {
-  "name": "Dr. Santosh Kumar J",
-  "email": "santoshkumar.j@aifirst.dsu",
-  "role": "employee",
-  "title": "Team Lead",
-  "group": "Team Lead",
-  "password_hash": "scrypt$16384$8$1$DpSoupBqMCcpGaUN5e4VoA==$tTBFTMI3RPatok42+R/mfC8faioB8bXnHmy4dUvNLEI="
- },
- {
-  "name": "Dr. Rupam Bhaduri",
-  "email": "rupam.bhaduri@aifirst.dsu",
-  "role": "employee",
-  "title": "Team Lead",
-  "group": "Team Lead",
-  "password_hash": "scrypt$16384$8$1$5yPALrOsFoE26BGOxXnlsA==$OPFr1U3tZ1qHdSJQfK9g0OFZ72a3NW0WrPwAHMUgTBo="
- },
- {
-  "name": "Mr. Ripunjay Jaiswar",
-  "email": "ripunjay.jaiswar@aifirst.dsu",
-  "role": "employee",
-  "title": "Team Member",
-  "group": "Team Member",
-  "password_hash": "scrypt$16384$8$1$W0gBRy3qmN3RyGgUFrU1qA==$SsLOeqv0UIHyxUMkagmEr4hdHdVNdg7WM+ofjBy1Yu8="
- },
- {
-  "name": "Mr. Souvik Ghosh",
-  "email": "souvik.ghosh@aifirst.dsu",
-  "role": "employee",
-  "title": "Team Member",
-  "group": "Team Member",
-  "password_hash": "scrypt$16384$8$1$teO3d4g+9svo6soXOXdW6A==$DyWKOca9fZvP/9gC0yJI/phMmdlp+wfgBlIwPvvG/C0="
- },
- {
-  "name": "Mr. Sneha Nandi",
-  "email": "sneha.nandi@aifirst.dsu",
-  "role": "employee",
-  "title": "Team Member",
-  "group": "Team Member",
-  "password_hash": "scrypt$16384$8$1$ixsmg1P3zkeXHxk+0PAa3g==$HkVoqHKQWlTXKFV7P2j3Y37L6YolQJS0VIatDk7zIwU="
- },
- {
-  "name": "Dr. Satvik Acharya",
-  "email": "satvik.acharya@aifirst.dsu",
-  "role": "employee",
-  "title": "Team Member",
-  "group": "Team Member",
-  "password_hash": "scrypt$16384$8$1$Gr5GEoTSM2Celhs33iytUg==$bhGFZTD+CAxo3mv7OhRY1VU3eWNRvisqRkgzMD8M9eA="
- },
- {
-  "name": "Dr. Suraj R S",
-  "email": "suraj.rs@aifirst.dsu",
-  "role": "employee",
-  "title": "Team Member",
-  "group": "Team Member",
-  "password_hash": "scrypt$16384$8$1$iNZCWYO+UBt/2wAlatvVUA==$kJulkR9L/6LHNciIexhkSeb3v0bsH0YH4aPUJTT+jWo="
- },
- {
-  "name": "Dr. Sahil Pocker",
-  "email": "sahil.pocker@aifirst.dsu",
-  "role": "employee",
-  "title": "Team Member",
-  "group": "Team Member",
-  "password_hash": "scrypt$16384$8$1$2ahT/Gc0PCJ78AHOtQCLIw==$KCUCt2p4UQOfNk4+nRbm5+Lb0zyFx53smYJTpoSGkZA="
- },
- {
-  "name": "Dr. Rashmita Sahoo",
-  "email": "rashmita.sahoo@aifirst.dsu",
-  "role": "employee",
-  "title": "Team Member",
-  "group": "Team Member",
-  "password_hash": "scrypt$16384$8$1$tQReEk50PMqWWkZH4+tKSw==$9LBUXLIXqO7ayb0XUBR/rLKCUG3ADideZEftwseOACc="
- },
- {
-  "name": "Mr. Umesh Kumar Singh",
-  "email": "umeshkumar.singh@aifirst.dsu",
-  "role": "employee",
-  "title": "Team Member",
-  "group": "Team Member",
-  "password_hash": "scrypt$16384$8$1$7Ubh4jAdViTZZkE6B71yZA==$SnMIb+R1BbYDxr2HuI6xj1joZ3GgZCOTo04yVx/lDBQ="
- },
- {
-  "name": "Mr. Harijit Tripura",
-  "email": "harijit.tripura@aifirst.dsu",
-  "role": "employee",
-  "title": "Team Member",
-  "group": "Team Member",
-  "password_hash": "scrypt$16384$8$1$1sLto4MZvdl9GoQQ4WyD5A==$LE6rudYgQNkJ56DQfbmuVbqNGLrnbgKoVEU239bQMAo="
- },
- {
-  "name": "Dr. Amritha Abdul Salam",
-  "email": "amritha.abdulsalam@aifirst.dsu",
-  "role": "employee",
-  "title": "Team Member",
-  "group": "Team Member",
-  "password_hash": "scrypt$16384$8$1$cQ94tXF7acLimt5F6JJytQ==$JW+c0OjlLjHdeTfk2tUd2XqF/UKGq/XVfS1id71VNGc="
- },
- {
-  "name": "Dr. Shweta Singh",
-  "email": "shweta.singh@aifirst.dsu",
-  "role": "employee",
-  "title": "Team Member",
-  "group": "Team Member",
-  "password_hash": "scrypt$16384$8$1$f0rxpo9rVs8zFKTtYNfpNA==$z//TJr7CvpZ1R+Xw9H8Y/ckz4Fj49TErM7/Aa2RD5zM="
- },
- {
-  "name": "Dr. Prajwalasimha S N",
-  "email": "prajwalasimha.sn@aifirst.dsu",
-  "role": "employee",
-  "title": "Team Member",
-  "group": "Team Member",
-  "password_hash": "scrypt$16384$8$1$/gP2PYcjU/nVMByWxlPF/g==$8tm8koHSjJmrdyfBNKpb/w9F7TGlKH6STOyJemgE72s="
- },
- {
-  "name": "Supreeth",
-  "email": "supreeth@aifirst.dsu",
-  "role": "employee",
-  "title": "Intern",
-  "group": "Intern",
-  "password_hash": "scrypt$16384$8$1$y06KrnRDc3Qe1YuLMJggOA==$01D45hvHfdLSjLvHWTI9G0ZUU27R1nls1OFO6aPCLaY="
- },
- {
-  "name": "Shreyas",
-  "email": "shreyas@aifirst.dsu",
-  "role": "employee",
-  "title": "Intern",
-  "group": "Intern",
-  "password_hash": "scrypt$16384$8$1$gDoDBREl02tgGR/l5T23FQ==$VJFvDkJtLzuaclru9sumXMuAHAqyj7+d3+1HJiaySl0="
- },
- {
-  "name": "Satyam",
-  "email": "satyam@aifirst.dsu",
-  "role": "employee",
-  "title": "Intern",
-  "group": "Intern",
-  "password_hash": "scrypt$16384$8$1$auKo94UWdD4k5CeBILe5DA==$m8pM94tSt9yjW9J5LF0IQH8JpwOBIkofadx/ZW64ohM="
- },
- {
-  "name": "Vranda",
-  "email": "vranda@aifirst.dsu",
-  "role": "employee",
-  "title": "Intern",
-  "group": "Intern",
-  "password_hash": "scrypt$16384$8$1$Lb+F3peZnQfOTOt2k00xQA==$nvIfEx8Ifme5UhvjUdtMLwrALAwOgoArcHbzIATIFIo="
- },
- {
-  "name": "Kamalini",
-  "email": "kamalini@aifirst.dsu",
-  "role": "employee",
-  "title": "Intern",
-  "group": "Intern",
-  "password_hash": "scrypt$16384$8$1$XIN+KpfDmDzcFSUaZRhlyA==$EehH1BJZphD5VD3Scku62y30RR0mcaZ4zQF67Bl89uo="
- },
- {
-  "name": "Ayushi",
-  "email": "ayushi@aifirst.dsu",
-  "role": "employee",
-  "title": "Intern",
-  "group": "Intern",
-  "password_hash": "scrypt$16384$8$1$uu2STyaUDVKIBy5qcNUwQw==$1hZOAFZDo3fTgIdlniaovRQh07bRVo6aI680clus0VM="
- },
- {
-  "name": "GunaRithvich",
-  "email": "gunarithvich@aifirst.dsu",
-  "role": "employee",
-  "title": "Intern",
-  "group": "Intern",
-  "password_hash": "scrypt$16384$8$1$IypwH9+lnvKwxuIl354uWA==$1zdh/OeEGLkaLqTVaoBvuaaglaDkUdKieItAyOPXmjY="
- },
- {
-  "name": "Hariharan",
-  "email": "hariharan@aifirst.dsu",
-  "role": "employee",
-  "title": "Intern",
-  "group": "Intern",
-  "password_hash": "scrypt$16384$8$1$jSJ1LiQlJ1LYJ3CgMYVxAw==$mVi4+Zzd0czFGnzKkUTtDyEtxkuH2E0OYPJPoYSumwY="
- },
- {
-  "name": "Shivani",
-  "email": "shivani@aifirst.dsu",
-  "role": "employee",
-  "title": "Intern",
-  "group": "Intern",
-  "password_hash": "scrypt$16384$8$1$OOojYff791J++Qmv+MmNjw==$6fIcatHBq4LV+a0UAZmsL/gnnDroZfPaAceASwGKPCI="
- }
+{"name":"Dr. Prakash S","email":"prakash.s@aifirst.dsu","role":"manager","title":"Manager","group":"Manager","password_hash":"scrypt$16384$8$1$EOCUlLxPNV/UnW+N1uEmMw==$pyGrNYOaFGL/DMMJIBcTJh6edU+p4hxEE2wFdzAfpN8="},
+{"name":"Dr. Viswanathan R","email":"viswanathan.r@aifirst.dsu","role":"employee","title":"Team Lead","group":"Team Lead","password_hash":"scrypt$16384$8$1$sMUPBvAIl45C7K5W4n9Rfg==$t/cEhGOG923sp4vTaCUL2zap6hyJdEXjcojhCAizEHk="},
+{"name":"Dr. Bahubali Shiragapur","email":"bahubali.shiragapur@aifirst.dsu","role":"employee","title":"Team Lead","group":"Team Lead","password_hash":"scrypt$16384$8$1$V0UkaSeoaGWhtLLx5FA2nw==$dsqHvUpK9bt7zoXeBPgP/0zFEn2+quT3YXJ7oPSindY="},
+{"name":"Dr. Godfrey","email":"godfrey@aifirst.dsu","role":"employee","title":"Team Lead","group":"Team Lead","password_hash":"scrypt$16384$8$1$LNyEyuMJkJx0ZCp8Wni6tQ==$J5RTyTRwQQHzg98JLaLcRGiolNhzzuzz1S5+dFySVuY="},
+{"name":"Dr. Santosh Kumar J","email":"santoshkumar.j@aifirst.dsu","role":"employee","title":"Team Lead","group":"Team Lead","password_hash":"scrypt$16384$8$1$DpSoupBqMCcpGaUN5e4VoA==$tTBFTMI3RPatok42+R/mfC8faioB8bXnHmy4dUvNLEI="},
+{"name":"Dr. Rupam Bhaduri","email":"rupam.bhaduri@aifirst.dsu","role":"employee","title":"Team Lead","group":"Team Lead","password_hash":"scrypt$16384$8$1$5yPALrOsFoE26BGOxXnlsA==$OPFr1U3tZ1qHdSJQfK9g0OFZ72a3NW0WrPwAHMUgTBo="},
+{"name":"Mr. Ripunjay Jaiswar","email":"ripunjay.jaiswar@aifirst.dsu","role":"employee","title":"Team Member","group":"Team Member","password_hash":"scrypt$16384$8$1$W0gBRy3qmN3RyGgUFrU1qA==$SsLOeqv0UIHyxUMkagmEr4hdHdVNdg7WM+ofjBy1Yu8="},
+{"name":"Mr. Souvik Ghosh","email":"souvik.ghosh@aifirst.dsu","role":"employee","title":"Team Member","group":"Team Member","password_hash":"scrypt$16384$8$1$teO3d4g+9svo6soXOXdW6A==$DyWKOca9fZvP/9gC0yJI/phMmdlp+wfgBlIwPvvG/C0="},
+{"name":"Mr. Sneha Nandi","email":"sneha.nandi@aifirst.dsu","role":"employee","title":"Team Member","group":"Team Member","password_hash":"scrypt$16384$8$1$ixsmg1P3zkeXHxk+0PAa3g==$HkVoqHKQWlTXKFV7P2j3Y37L6YolQJS0VIatDk7zIwU="},
+{"name":"Dr. Satvik Acharya","email":"satvik.acharya@aifirst.dsu","role":"employee","title":"Team Member","group":"Team Member","password_hash":"scrypt$16384$8$1$Gr5GEoTSM2Celhs33iytUg==$bhGFZTD+CAxo3mv7OhRY1VU3eWNRvisqRkgzMD8M9eA="},
+{"name":"Dr. Suraj R S","email":"suraj.rs@aifirst.dsu","role":"employee","title":"Team Member","group":"Team Member","password_hash":"scrypt$16384$8$1$iNZCWYO+UBt/2wAlatvVUA==$kJulkR9L/6LHNciIexhkSeb3v0bsH0YH4aPUJTT+jWo="},
+{"name":"Dr. Sahil Pocker","email":"sahil.pocker@aifirst.dsu","role":"employee","title":"Team Member","group":"Team Member","password_hash":"scrypt$16384$8$1$2ahT/Gc0PCJ78AHOtQCLIw==$KCUCt2p4UQOfNk4+nRbm5+Lb0zyFx53smYJTpoSGkZA="},
+{"name":"Dr. Rashmita Sahoo","email":"rashmita.sahoo@aifirst.dsu","role":"employee","title":"Team Member","group":"Team Member","password_hash":"scrypt$16384$8$1$tQReEk50PMqWWkZH4+tKSw==$9LBUXLIXqO7ayb0XUBR/rLKCUG3ADideZEftwseOACc="},
+{"name":"Mr. Umesh Kumar Singh","email":"umeshkumar.singh@aifirst.dsu","role":"employee","title":"Team Member","group":"Team Member","password_hash":"scrypt$16384$8$1$7Ubh4jAdViTZZkE6B71yZA==$SnMIb+R1BbYDxr2HuI6xj1joZ3GgZCOTo04yVx/lDBQ="},
+{"name":"Mr. Harijit Tripura","email":"harijit.tripura@aifirst.dsu","role":"employee","title":"Team Member","group":"Team Member","password_hash":"scrypt$16384$8$1$1sLto4MZvdl9GoQQ4WyD5A==$LE6rudYgQNkJ56DQfbmuVbqNGLrnbgKoVEU239bQMAo="},
+{"name":"Dr. Amritha Abdul Salam","email":"amritha.abdulsalam@aifirst.dsu","role":"employee","title":"Team Member","group":"Team Member","password_hash":"scrypt$16384$8$1$cQ94tXF7acLimt5F6JJytQ==$JW+c0OjlLjHdeTfk2tUd2XqF/UKGq/XVfS1id71VNGc="},
+{"name":"Dr. Shweta Singh","email":"shweta.singh@aifirst.dsu","role":"employee","title":"Team Member","group":"Team Member","password_hash":"scrypt$16384$8$1$f0rxpo9rVs8zFKTtYNfpNA==$z//TJr7CvpZ1R+Xw9H8Y/ckz4Fj49TErM7/Aa2RD5zM="},
+{"name":"Dr. Prajwalasimha S N","email":"prajwalasimha.sn@aifirst.dsu","role":"employee","title":"Team Member","group":"Team Member","password_hash":"scrypt$16384$8$1$/gP2PYcjU/nVMByWxlPF/g==$8tm8koHSjJmrdyfBNKpb/w9F7TGlKH6STOyJemgE72s="},
+{"name":"Supreeth","email":"supreeth@aifirst.dsu","role":"employee","title":"Intern","group":"Intern","password_hash":"scrypt$16384$8$1$y06KrnRDc3Qe1YuLMJggOA==$01D45hvHfdLSjLvHWTI9G0ZUU27R1nls1OFO6aPCLaY="},
+{"name":"Shreyas","email":"shreyas@aifirst.dsu","role":"employee","title":"Intern","group":"Intern","password_hash":"scrypt$16384$8$1$gDoDBREl02tgGR/l5T23FQ==$VJFvDkJtLzuaclru9sumXMuAHAqyj7+d3+1HJiaySl0="},
+{"name":"Satyam","email":"satyam@aifirst.dsu","role":"employee","title":"Intern","group":"Intern","password_hash":"scrypt$16384$8$1$auKo94UWdD4k5CeBILe5DA==$m8pM94tSt9yjW9J5LF0IQH8JpwOBIkofadx/ZW64ohM="},
+{"name":"Vranda","email":"vranda@aifirst.dsu","role":"employee","title":"Intern","group":"Intern","password_hash":"scrypt$16384$8$1$Lb+F3peZnQfOTOt2k00xQA==$nvIfEx8Ifme5UhvjUdtMLwrALAwOgoArcHbzIATIFIo="},
+{"name":"Kamalini","email":"kamalini@aifirst.dsu","role":"employee","title":"Intern","group":"Intern","password_hash":"scrypt$16384$8$1$XIN+KpfDmDzcFSUaZRhlyA==$EehH1BJZphD5VD3Scku62y30RR0mcaZ4zQF67Bl89uo="},
+{"name":"Ayushi","email":"ayushi@aifirst.dsu","role":"employee","title":"Intern","group":"Intern","password_hash":"scrypt$16384$8$1$uu2STyaUDVKIBy5qcNUwQw==$1hZOAFZDo3fTgIdlniaovRQh07bRVo6aI680clus0VM="},
+{"name":"GunaRithvich","email":"gunarithvich@aifirst.dsu","role":"employee","title":"Intern","group":"Intern","password_hash":"scrypt$16384$8$1$IypwH9+lnvKwxuIl354uWA==$1zdh/OeEGLkaLqTVaoBvuaaglaDkUdKieItAyOPXmjY="},
+{"name":"Hariharan","email":"hariharan@aifirst.dsu","role":"employee","title":"Intern","group":"Intern","password_hash":"scrypt$16384$8$1$jSJ1LiQlJ1LYJ3CgMYVxAw==$mVi4+Zzd0czFGnzKkUTtDyEtxkuH2E0OYPJPoYSumwY="},
+{"name":"Shivani","email":"shivani@aifirst.dsu","role":"employee","title":"Intern","group":"Intern","password_hash":"scrypt$16384$8$1$OOojYff791J++Qmv+MmNjw==$6fIcatHBq4LV+a0UAZmsL/gnnDroZfPaAceASwGKPCI="}
 ]
