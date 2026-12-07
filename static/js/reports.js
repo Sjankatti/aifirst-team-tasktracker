@@ -196,4 +196,3 @@ async function pageAudit() {
       <td>${e.entity_type === "task" ? `<a href="#/tasks/${e.entity_id}">task #${e.entity_id}</a>` : e.entity_type ? `${esc(e.entity_type)} #${e.entity_id}` : "—"}</td><td class="small">${describe(e)}</td></tr>`).join("")}</tbody></table></div>`
       : emptyHtml("📜", "No activity yet.")}`;
 }
-

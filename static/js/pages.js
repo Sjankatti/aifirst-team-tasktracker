@@ -325,4 +325,3 @@ async function pageApprovals() {
   $$("[data-accept]").forEach((b) => b.addEventListener("click", () => intakeDialog(byId[b.dataset.accept], "accept", pageApprovals)));
   $$("[data-decline]").forEach((b) => b.addEventListener("click", () => intakeDialog(byId[b.dataset.decline], "decline", pageApprovals)));
 }
-
