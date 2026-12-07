@@ -53,12 +53,17 @@ def ensure_initialized() -> None:
 
 def _create_and_seed() -> None:
     init_db()
-    if settings.seed_demo_data:
-        with SessionLocal() as db:
-            if not db.scalar(select(func.count(User.id))):
-                from .seed import seed
-                seed(db)
-                log.info("Seeded demo data (SEED_DEMO_DATA=true)")
+    with SessionLocal() as db:
+        if db.scalar(select(func.count(User.id))):
+            return
+        if settings.seed_demo_data:
+            from .seed import seed
+            seed(db)
+            log.info("Seeded demo data (SEED_DEMO_DATA=true)")
+        else:
+            from .team_seed import seed_team
+            seed_team(db)
+            log.info("Loaded the AI FIRST Team roster")
 
 
 @asynccontextmanager

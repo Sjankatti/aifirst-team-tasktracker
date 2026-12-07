@@ -121,6 +121,11 @@ def add_employee(data: UserCreate, manager: User = Depends(require_manager), db:
 def update_employee(user_id: int, data: UserUpdate, manager: User = Depends(require_manager), db: Session = Depends(get_db)):
     u = _team_member(db, manager, user_id)
     changes = data.model_dump(exclude_none=True)
+    if "email" in changes:
+        changes["email"] = changes["email"].strip().lower()
+        other = find_user_by_email(db, changes["email"])
+        if other and other.id != u.id:
+            raise HTTPException(409, "A user with that email already exists")
     for k, v in changes.items():
         setattr(u, k, v)
     if changes.get("is_active") is False:

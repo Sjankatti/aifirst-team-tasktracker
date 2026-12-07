@@ -42,6 +42,14 @@ function flagBadges(t) {
 const initials = (n) => n.split(/\s+/).map((x) => x[0]).slice(0, 2).join("").toUpperCase();
 const isMgr = () => S.user && S.user.role === "manager";
 
+/* Use the official logo file (static/dsu-logo.png) when it exists; otherwise show a plain "DSU" text badge. */
+function applyLogoFallback(root = document) {
+  $$("img[data-logo]", root).forEach((img) => {
+    const swap = () => { const b = document.createElement("span"); b.className = img.className + " logo-fallback"; b.setAttribute("aria-hidden", "true"); b.textContent = "DSU"; img.replaceWith(b); };
+    if (img.complete && img.naturalWidth === 0) swap(); else img.addEventListener("error", swap, { once: true });
+  });
+}
+
 function toast(msg, type = "success") {
   const el = document.createElement("div");
   el.className = `toast t-${type}`;
@@ -184,6 +192,7 @@ async function loadMe() {
 }
 
 function setupShell() {
+  applyLogoFallback(document.getElementById("topbar"));
   $("#topbar").hidden = false;
   $$("[data-role=manager]").forEach((el) => (el.hidden = !isMgr()));
   $("#userBtn").textContent = initials(S.user.full_name);
@@ -217,16 +226,17 @@ async function getPeople(force = false) {
 function pageLogin() {
   $("#topbar").hidden = true; $("#assistant").hidden = true;
   main().innerHTML = `<div class="login-wrap"><div class="card login-card">
-    <h1>Sign in to TaskTracker</h1><p class="muted">Plan, track and review daily work.</p>
+    <div class="login-brand"><img class="login-logo" data-logo src="/static/dsu-logo.png" alt="Dayananda Sagar University logo" width="72" height="72">
+      <div><p class="login-org">Dayananda Sagar University</p><p class="login-tag">AI First University</p></div></div>
+    <h1>AI FIRST Team</h1><p class="muted">Sign in to plan, track and review the team's work.</p>
     <form id="loginForm" novalidate>
       <div class="field"><label for="email">Email</label><input id="email" name="email" type="email" autocomplete="username" required></div>
       <div class="field"><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required></div>
       <button class="btn btn-primary" type="submit" id="loginBtn">Sign in</button>
     </form>
-    <div class="demo-creds"><strong>Demo accounts</strong> (development seed data)<br>
-      Manager: <span class="mono">manager@example.com</span> / <span class="mono">Manager123!</span><br>
-      Employee: <span class="mono">priya@example.com</span> / <span class="mono">Employee123!</span></div>
+    <p class="small muted login-help">First time here? Use the email and temporary password your manager gave you. You'll be asked to choose your own password.</p>
   </div></div>`;
+  applyLogoFallback(main());
   $("#loginForm").addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const f = ev.target;
@@ -575,6 +585,9 @@ function accountChip(u) {
 
 async function pageTeam() {
   const d = await getPeople(true);
+  const ORDER = { "Manager": 0, "Team Lead": 1, "Team Member": 2, "Intern": 3 };
+  const plain = (n) => n.replace(/^(Dr|Mr|Ms|Mrs|Prof)\.\s*/i, "").toLowerCase();
+  d.people = [...d.people].sort((a, b) => (a.is_me ? -1 : b.is_me ? 1 : 0) || ((ORDER[a.job_title] ?? 9) - (ORDER[b.job_title] ?? 9)) || plain(a.full_name).localeCompare(plain(b.full_name)));
   const team = d.people.filter((u) => !u.is_me);
   const count = (st) => team.filter((u) => u.status === st).length;
   const tile = (n, label, cls) => `<div class="team-tile ${cls}" role="listitem"><span class="team-tile-n">${n}</span><span class="team-tile-l">${esc(label)}</span></div>`;
@@ -592,6 +605,7 @@ async function pageTeam() {
       <td class="num">${u.overdue_tasks ? `<strong class="danger-text">${u.overdue_tasks}</strong>` : "0"}</td>
       <td class="num">${u.awaiting_approval ? `<a href="#/approvals">${u.awaiting_approval}</a>` : "0"}</td>
       <td class="row-actions">${u.is_me ? `<a class="btn btn-sm" href="#/password">Change my password</a>` : `<button class="btn btn-sm" data-view="${u.id}">Details</button>
+        <button class="btn btn-sm" data-edit="${u.id}">Edit</button>
         <button class="btn btn-sm" data-reset="${u.id}" data-name="${esc(u.full_name)}">Reset password</button>
         <button class="btn btn-sm" data-toggle="${u.id}" data-active="${u.is_active}">${u.is_active ? "Deactivate" : "Reactivate"}</button>
         <button class="btn btn-sm btn-danger" data-delete="${u.id}">Delete</button>`}</td></tr>`).join("")}</tbody></table></div>
@@ -600,6 +614,7 @@ async function pageTeam() {
   $("#addEmp").addEventListener("click", () => addEmployeeDialog(pageTeam));
   $$("[data-view]").forEach((b) => b.addEventListener("click", () => employeeDetailDialog(b.dataset.view)));
   $$("[data-delete]").forEach((b) => b.addEventListener("click", () => deleteEmployeeDialog(byId[b.dataset.delete])));
+  $$("[data-edit]").forEach((b) => b.addEventListener("click", () => editEmployeeDialog(byId[b.dataset.edit])));
   $$("[data-reset]").forEach((b) => b.addEventListener("click", () => openDialog({ title: `Reset password for ${b.dataset.name}`, submitLabel: "Set temporary password",
     body: `<p class="small muted">${esc(b.dataset.name)} will be signed out everywhere and must choose a new password at their next sign-in. Share the temporary password securely.</p>
       <div class="field"><label for="tpw">Temporary password *</label><span class="hint" id="tpwh">At least 10 characters with upper-case, lower-case and a digit.</span>
@@ -624,6 +639,19 @@ async function employeeDetailDialog(id) {
       <h3>Open tasks</h3>
       ${u.open_task_list.length ? `<ul class="plain-list">${u.open_task_list.map((t) => `<li><a href="#/tasks/${t.id}" class="emp-task">#${t.id} ${esc(t.title)}</a> <span class="small muted">· ${esc(t.status_label)} · due ${fmtDate(t.due_date)}</span></li>`).join("")}</ul>` : '<p class="muted">No open tasks.</p>'}` });
   $$(".emp-task", dlg).forEach((a) => a.addEventListener("click", () => dlg.close()));
+}
+
+function editEmployeeDialog(u) {
+  if (!u) return;
+  openDialog({ title: `Edit ${u.full_name}`, submitLabel: "Save changes",
+    body: `<div class="field"><label for="ename">Full name *</label><input id="ename" name="full_name" required minlength="2" maxlength="120" value="${esc(u.full_name)}"></div>
+      <div class="field"><label for="etitle">Job title</label><input id="etitle" name="job_title" maxlength="120" value="${esc(u.job_title || "")}"></div>
+      <div class="field"><label for="eemail">Sign-in email *</label><span class="hint" id="eemailh">They sign in with this address from now on.</span>
+        <input id="eemail" name="email" type="email" required maxlength="254" value="${esc(u.email || "")}" aria-describedby="eemailh" data-hint="eemailh"></div>`,
+    onSubmit: async (f) => {
+      await api("PATCH", `/api/users/${u.id}`, { full_name: f.full_name.value.trim(), job_title: f.job_title.value.trim() || null, email: f.email.value.trim() });
+      S.people = null; toast("Changes saved"); pageTeam();
+    } });
 }
 
 function deleteEmployeeDialog(u) {

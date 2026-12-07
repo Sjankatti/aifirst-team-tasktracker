@@ -46,6 +46,7 @@ class UserCreate(Strict):
 
 
 class UserUpdate(Strict):
+    email: str | None = Field(default=None, pattern=_EMAIL_RE, max_length=254)
     full_name: str | None = Field(default=None, min_length=2, max_length=120)
     job_title: str | None = Field(default=None, max_length=120)
     is_active: bool | None = None
