@@ -577,10 +577,10 @@ async function pageTeam() {
   const d = await getPeople(true);
   const team = d.people.filter((u) => !u.is_me);
   const count = (st) => team.filter((u) => u.status === st).length;
-  const tile = (n, label, cls) => `<div class="tile ${cls}"><span class="tile-n">${n}</span><span class="tile-l">${esc(label)}</span></div>`;
+  const tile = (n, label, cls) => `<div class="team-tile ${cls}" role="listitem"><span class="team-tile-n">${n}</span><span class="team-tile-l">${esc(label)}</span></div>`;
   main().innerHTML = `<div class="page-head"><div><h1>Team</h1><p class="muted">People you manage, their account status and current workload. New employees report to you.</p></div>
     <div class="actions"><button class="btn btn-primary" id="addEmp">+ Add employee</button></div></div>
-    ${team.length ? `<div class="tiles" role="list" aria-label="Team account summary">
+    ${team.length ? `<div class="team-tiles" role="list" aria-label="Team account summary">
       ${tile(team.length, "in your team", "")}${tile(count("active"), "active", "st-ok")}${tile(count("invited"), "haven't signed in yet", "st-info")}
       ${tile(count("temp_password"), "still on temporary password", "st-warn")}${tile(count("deactivated") + count("locked"), "deactivated or locked", "st-muted")}</div>` : ""}
     <div class="table-wrap"><table><caption class="sr-only">Team members</caption><thead><tr><th>Name</th><th>Account status</th><th>Last sign-in</th>

@@ -246,12 +246,12 @@ h1[tabindex="-1"]:focus { outline: none; }
 .creds code { font-size: .95rem; background: var(--surface-2, #f3f4f6); padding: .1rem .35rem; border-radius: 4px; }
 
 /* Team: account status */
-.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .75rem; margin: 0 0 1rem; }
-.tile { background: var(--surface); border: 1px solid var(--border); border-left-width: 4px; border-radius: var(--radius); padding: .75rem 1rem; display: flex; flex-direction: column; }
-.tile-n { font-size: 1.6rem; font-weight: 700; line-height: 1.1; }
-.tile-l { color: var(--muted); font-size: .85rem; }
-.tile.st-ok { border-left-color: var(--ok); } .tile.st-info { border-left-color: var(--info); }
-.tile.st-warn { border-left-color: var(--warn); } .tile.st-muted { border-left-color: var(--muted); }
+.team-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .75rem; margin: 0 0 1rem; }
+.team-tile { background: var(--surface); border: 1px solid var(--border); border-left-width: 4px; border-radius: var(--radius); padding: .75rem 1rem; display: flex; flex-direction: column; }
+.team-tile-n { font-size: 1.6rem; font-weight: 700; line-height: 1.1; }
+.team-tile-l { color: var(--muted); font-size: .85rem; }
+.team-tile.st-ok { border-left-color: var(--ok); } .team-tile.st-info { border-left-color: var(--info); }
+.team-tile.st-warn { border-left-color: var(--warn); } .team-tile.st-muted { border-left-color: var(--muted); }
 .acct { display: inline-block; border-radius: 999px; padding: .1rem .55rem; font-size: .8rem; font-weight: 600; }
 .acct.st-ok { background: var(--ok-soft); color: var(--ok); } .acct.st-info { background: var(--info-soft); color: var(--info); }
 .acct.st-warn { background: var(--warn-soft); color: var(--warn); } .acct.st-danger { background: var(--danger-soft); color: var(--danger); }
