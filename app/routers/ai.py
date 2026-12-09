@@ -23,7 +23,7 @@ def status(user: User = Depends(current_user)):
 
 @router.post("/chat")
 def chat(data: ChatIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    return run_chat(db, user, data.message, data.conversation_id, data.context_task_id)
+    return run_chat(db, user, data.message, data.conversation_id, data.context_task_id, data.mode)
 
 
 @router.get("/conversations/{cid}")

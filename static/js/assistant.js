@@ -8,6 +8,7 @@ function toggleAssistant(open) {
   panel.hidden = !willOpen;
   $("#assistantToggle").setAttribute("aria-expanded", String(willOpen));
   if (willOpen) {
+    if (!S.aiModes) loadAIModes();
     if (!$("#chatLog").children.length) addMsg("assistant", `Hi ${S.user.full_name.split(" ")[0]}! I can draft tasks, break work down, summarise your day, spot overdue work, workload conflicts and recurring blockers, and draft reminders. I'll always ask you to confirm before anything changes.`);
     renderQuickPrompts();
     $("#chatInput").focus();
@@ -110,11 +111,14 @@ async function askAssistant(message) {
   $("#chatSend").disabled = true;
   try {
     await getPeople();
-    const r = await api("POST", "/api/ai/chat", { message: msg, conversation_id: S.conversationId, context_task_id: S.ctxTaskId });
+    const r = await api("POST", "/api/ai/chat", { message: msg, conversation_id: S.conversationId, context_task_id: S.ctxTaskId, mode: getAIMode() });
     S.conversationId = r.conversation_id;
     thinking.remove();
     if (r.notice) addMsg("notice", r.notice);
-    addMsg("assistant", r.reply);
+    const reply = addMsg("assistant", r.reply);
+    reply.title = `Answered by: ${providerLabel(r.provider)}`;
+    const tag = document.createElement("p"); tag.className = "provider-tag"; tag.textContent = providerLabel(r.provider);
+    reply.insertAdjacentElement("afterend", tag);
     r.proposals.forEach((p) => { const c = proposalCard(p); $("#chatLog").appendChild(c); c.scrollIntoView({ block: "end" }); });
   } catch (e) {
     thinking.remove();
@@ -132,6 +136,9 @@ const routes = [
   [/^#\/tasks\/(\d+)$/, pageTaskDetail, "Task"],
   [/^#\/approvals$/, pageApprovals, "Approvals", true, true],
   [/^#\/team$/, pageTeam, "Team", true, true],
+  [/^#\/analysis$/, pageAnalysis, "Analysis"],
+  [/^#\/knowledge$/, pageKnowledge, "Knowledge"],
+  [/^#\/ai-settings$/, pageAISettings, "AI settings", true, true],
   [/^#\/reports$/, pageReports, "Reports"],
   [/^#\/reminders$/, pageReminders, "Reminders"],
   [/^#\/settings$/, pageSettings, "Settings"],
@@ -142,6 +149,7 @@ const routes = [
 /* ---------------------------------------------------------------- global wiring */
 document.addEventListener("DOMContentLoaded", () => {
   $("#assistantToggle").addEventListener("click", () => toggleAssistant());
+  $("#aiMode").addEventListener("change", (ev) => { setAIMode(ev.target.value); toast(`Assistant will use: ${aiModeLabel(ev.target.value)}`); });
   $("#assistantClose").addEventListener("click", () => toggleAssistant(false));
   $("#chatForm").addEventListener("submit", (ev) => { ev.preventDefault(); askAssistant(); });
   $("#chatInput").addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); askAssistant(); } });

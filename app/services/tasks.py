@@ -16,6 +16,7 @@ from ..models import (
     STATUS_LABELS, Approval, Reminder, Status, Task, TaskComment, TaskEvent, User, utcnow,
 )
 from ..schemas import AssignIn, CommentIn, IntakeReviewIn, ReviewIn, StatusChange, SubmitIn, TaskCreate, TaskUpdate
+from . import completion
 from .audit import audit
 from .notify import notify
 
@@ -224,6 +225,7 @@ def submit(db: Session, actor: User, task: Task, data: SubmitIn) -> Task:
     cur = Status(task.status)
     if cur not in SUBMITTABLE:
         raise HTTPException(409, f"A task that is {STATUS_LABELS[cur]} cannot be submitted")
+    completion.check_ready_to_submit(db, task)
     if data.actual_hours is not None:
         task.actual_hours = data.actual_hours
     reviewer = _reviewer_for(db, task)

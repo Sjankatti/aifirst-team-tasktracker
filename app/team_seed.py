@@ -4,7 +4,8 @@ Loaded once, into an empty database, when SEED_DEMO_DATA is false (the default).
 * Dr. Prakash S is the manager; every team lead, team member and intern reports to him.
 * Each person has their own temporary password (only its scrypt hash is stored in team_roster.json)
   and must choose a new password at first sign-in.
-* Everyone except the manager gets the default task "Complete certificates".
+* Everyone except the manager gets the default task "Complete certificates", which needs evidence
+  (the certificate file or a link) before it can be submitted.
 """
 from __future__ import annotations
 
@@ -14,7 +15,7 @@ from pathlib import Path
 
 from sqlalchemy.orm import Session
 
-from .models import STATUS_LABELS, Priority, Role, Status, Task, TaskEvent, User
+from .models import STATUS_LABELS, Priority, Role, Status, Task, TaskCompletion, TaskEvent, User
 from .services.audit import audit
 
 ROSTER_FILE = Path(__file__).with_name("team_roster.json")
@@ -58,6 +59,7 @@ def seed_team(db: Session, today: date | None = None) -> User:
         db.add(TaskEvent(task_id=t.id, actor_id=manager.id, event_type="created",
                          to_value=STATUS_LABELS[Status.NOT_STARTED], note="source=assigned"))
         db.add(TaskEvent(task_id=t.id, actor_id=manager.id, event_type="assigned", to_value=u.full_name))
+        db.add(TaskCompletion(task_id=t.id, progress_pct=0, evidence_required=True, updated_by_id=manager.id))
     audit(db, manager.id, "team.seed", details={"people": len(people), "default_task": DEFAULT_TASK_TITLE})
     db.commit()  # one transaction: the team is loaded completely or not at all
     return manager

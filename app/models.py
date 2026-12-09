@@ -5,7 +5,7 @@ from datetime import date, datetime, timezone
 from enum import Enum
 
 from sqlalchemy import (
-    JSON, Boolean, Date, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint,
+    JSON, Boolean, Date, DateTime, Float, ForeignKey, Index, Integer, LargeBinary, String, Text, UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -252,3 +252,102 @@ class PerformanceSummary(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     subject: Mapped[User] = relationship(foreign_keys=[subject_user_id])
+
+
+# ---------------------------------------------------------------- task completion
+# Kept in their own tables (1:1 / 1:n with tasks) so existing databases gain them through create_all,
+# without altering the tasks table.
+
+class TaskCompletion(Base):
+    """Progress and completion rules for a task. A missing row means 0 % and no evidence requirement."""
+    __tablename__ = "task_completion"
+    task_id: Mapped[int] = mapped_column(ForeignKey("tasks.id", ondelete="CASCADE"), primary_key=True)
+    progress_pct: Mapped[int] = mapped_column(Integer, default=0)       # manual value; the checklist overrides it
+    evidence_required: Mapped[bool] = mapped_column(Boolean, default=False)
+    completion_note: Mapped[str] = mapped_column(Text, default="")
+    updated_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+
+class ChecklistItem(Base):
+    __tablename__ = "task_checklist_items"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    task_id: Mapped[int] = mapped_column(ForeignKey("tasks.id", ondelete="CASCADE"), index=True)
+    text: Mapped[str] = mapped_column(String(300))
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    done: Mapped[bool] = mapped_column(Boolean, default=False)
+    done_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    done_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class TaskAttachment(Base):
+    """Completion evidence: an uploaded file (stored in the database, size-capped) or a link."""
+    __tablename__ = "task_attachments"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    task_id: Mapped[int] = mapped_column(ForeignKey("tasks.id", ondelete="CASCADE"), index=True)
+    uploader_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    kind: Mapped[str] = mapped_column(String(10), default="file")      # file | link
+    filename: Mapped[str] = mapped_column(String(200), default="")
+    content_type: Mapped[str] = mapped_column(String(100), default="application/octet-stream")
+    size_bytes: Mapped[int] = mapped_column(Integer, default=0)
+    sha256: Mapped[str] = mapped_column(String(64), default="")
+    url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
+    note: Mapped[str] = mapped_column(String(300), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+    uploader: Mapped[User] = relationship()
+
+
+# ---------------------------------------------------------------- AI configuration
+
+class AISetting(Base):
+    """Organisation-wide model configuration, edited by managers. API keys are encrypted at rest."""
+    __tablename__ = "ai_settings"
+    id: Mapped[int] = mapped_column(primary_key=True)                     # single row, id = 1
+    default_mode: Mapped[str] = mapped_column(String(10), default="auto")  # auto | builtin | local | cloud
+    local_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    local_kind: Mapped[str] = mapped_column(String(20), default="ollama")  # ollama | openai_compatible
+    local_base_url: Mapped[str] = mapped_column(String(300), default="")
+    local_model: Mapped[str] = mapped_column(String(120), default="")
+    local_api_key_enc: Mapped[str] = mapped_column(Text, default="")
+    cloud_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    cloud_kind: Mapped[str] = mapped_column(String(20), default="anthropic")  # anthropic | openai | openai_compatible
+    cloud_base_url: Mapped[str] = mapped_column(String(300), default="")
+    cloud_model: Mapped[str] = mapped_column(String(120), default="")
+    cloud_api_key_enc: Mapped[str] = mapped_column(Text, default="")
+    embed_source: Mapped[str] = mapped_column(String(10), default="none")  # none | local | cloud
+    embed_model: Mapped[str] = mapped_column(String(120), default="")
+    fallback_to_other: Mapped[bool] = mapped_column(Boolean, default=True)
+    updated_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+
+# ---------------------------------------------------------------- knowledge base (RAG)
+
+class KBDocument(Base):
+    __tablename__ = "kb_documents"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(200))
+    filename: Mapped[str] = mapped_column(String(200), default="")
+    content_type: Mapped[str] = mapped_column(String(100), default="text/plain")
+    size_bytes: Mapped[int] = mapped_column(Integer, default=0)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    visibility: Mapped[str] = mapped_column(String(10), default="team")   # team | private
+    chunk_count: Mapped[int] = mapped_column(Integer, default=0)
+    embedded: Mapped[bool] = mapped_column(Boolean, default=False)
+    embed_model: Mapped[str] = mapped_column(String(120), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+    owner: Mapped[User] = relationship()
+
+
+class KBChunk(Base):
+    __tablename__ = "kb_chunks"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    document_id: Mapped[int] = mapped_column(ForeignKey("kb_documents.id", ondelete="CASCADE"), index=True)
+    ord: Mapped[int] = mapped_column(Integer, default=0)
+    text: Mapped[str] = mapped_column(Text)
+    embedding: Mapped[list | None] = mapped_column(JSON, nullable=True)

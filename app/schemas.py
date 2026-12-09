@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime, timezone
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
@@ -172,3 +173,4 @@ class ChatIn(Strict):
     message: str = Field(min_length=1, max_length=4000)
     conversation_id: str | None = Field(default=None, max_length=40)
     context_task_id: int | None = None
+    mode: Literal["auto", "builtin", "local", "cloud"] = "auto"

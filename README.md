@@ -90,6 +90,28 @@ API keys are read only on the server and are never sent to the browser.
 
 ---
 
+## Task completion, analysis, local/cloud models and knowledge base
+
+* **Completion** — every task has progress (set by hand, or from its checklist), a checklist, and evidence
+  (uploaded files up to 3.5 MB, stored in the database, or links). Managers can require evidence before a task can be
+  submitted; the seeded "Complete certificates" tasks require it. Files are always served as downloads.
+* **Analysis** — per task: health (On track / At risk / Behind), a 0-100 risk score with its reasons, progress against
+  time used, a straight-line finish forecast, effort, blockers, review rounds and suggested next steps. "Explain with AI"
+  turns the figures into a short narrative. The **Analysis** page shows team completion rate, on-time rate, cycle and
+  review time, progress distribution, certificate/evidence status, tasks needing attention, and breakdowns by person and category.
+* **Local and cloud models** — managers open *AI settings* (account menu) to add a **local** model server (Ollama or any
+  OpenAI-compatible server such as vLLM or LM Studio, e.g. on a lab machine or the DGX) and/or a **cloud** provider
+  (Anthropic, OpenAI, or OpenAI-compatible). Keys are encrypted with `SECRET_KEY`. Each person picks
+  Automatic / Local / Cloud / Built-in in the assistant panel; if the chosen model is down the other one is tried, then
+  the built-in assistant. The hosted server must be able to reach a local model's address (use a public or tunnel URL
+  on Vercel). The `LLM_*` environment variables still work as the default.
+* **Knowledge base (RAG)** — the **Knowledge** page takes PDF, Word (.docx), text, Markdown and CSV files or pasted notes,
+  shared with the team or private. Questions are answered from numbered passages with [n] citations, drawn from the
+  documents and the tasks the person can open (access is checked before retrieval). BM25 keyword search always runs;
+  with an embedding model (e.g. `nomic-embed-text` on Ollama or `text-embedding-3-small`) meaning-based search is
+  merged in with reciprocal-rank fusion. The assistant has a `search_knowledge` tool. Without a model, the most
+  relevant sentences are quoted with their sources.
+
 ## Agentic AI design
 
 ```

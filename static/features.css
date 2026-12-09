@@ -1,0 +1,79 @@
+/* AI FIRST Team: completion, analysis, knowledge base and AI settings. Uses the variables from app.css. */
+
+/* progress */
+.progress { position: relative; height: 12px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; overflow: hidden; }
+.progress > span { display: block; height: 100%; background: var(--accent); border-radius: 999px; transition: width .25s ease; }
+.progress.p-ok > span { background: var(--ok); }
+.progress .expected { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--text); opacity: .55; }
+.progress-row { display: flex; align-items: center; gap: .75rem; }
+.progress-row .progress { flex: 1; min-width: 70px; }
+.progress-num { font-weight: 700; font-variant-numeric: tabular-nums; min-width: 3.2rem; text-align: right; }
+.progress-legend { display: flex; gap: 1rem; flex-wrap: wrap; margin-top: .35rem; }
+input[type=range].pct { width: 100%; accent-color: var(--accent); }
+
+/* checklist */
+.checklist { list-style: none; margin: .5rem 0; padding: 0; }
+.checklist li { display: flex; align-items: flex-start; gap: .5rem; padding: .4rem 0; border-bottom: 1px solid var(--border); }
+.checklist li:last-child { border-bottom: 0; }
+.checklist label { flex: 1; display: flex; gap: .55rem; align-items: flex-start; cursor: pointer; }
+.checklist input[type=checkbox] { width: 1.1rem; height: 1.1rem; margin-top: .15rem; accent-color: var(--ok); }
+.checklist .done-text { text-decoration: line-through; color: var(--muted); }
+.inline-form { display: flex; gap: .5rem; align-items: flex-end; flex-wrap: wrap; }
+.inline-form .field { flex: 1; min-width: 12rem; margin: 0; }
+
+/* evidence */
+.evidence-list { list-style: none; margin: .5rem 0; padding: 0; display: grid; gap: .5rem; }
+.evidence-item { display: flex; gap: .75rem; align-items: center; border: 1px solid var(--border); border-radius: var(--radius); padding: .55rem .7rem; background: var(--surface); }
+.evidence-item .ev-icon { font-size: 1.3rem; }
+.evidence-item .ev-main { flex: 1; min-width: 0; }
+.evidence-item .ev-main a, .evidence-item .ev-name { font-weight: 600; word-break: break-all; }
+.drop { border: 2px dashed var(--border); border-radius: var(--radius); padding: .9rem; text-align: center; background: var(--surface-2); }
+.drop.drag { border-color: var(--accent); background: var(--accent-soft); }
+.drop input[type=file] { max-width: 100%; }
+.req-banner { display: flex; gap: .5rem; align-items: center; }
+
+/* analysis */
+.health { display: inline-flex; align-items: center; gap: .35rem; font-weight: 700; padding: .15rem .6rem; border-radius: 999px; font-size: .85rem; }
+.h-on-track, .h-completed { background: var(--ok-soft); color: var(--ok); }
+.h-at-risk { background: var(--warn-soft); color: var(--warn); }
+.h-behind { background: var(--danger-soft); color: var(--danger); }
+.h-awaiting-review { background: var(--violet-soft); color: var(--violet); }
+.risk-meter { display: flex; align-items: center; gap: .6rem; flex: 1; max-width: 260px; }
+.risk-meter .progress { flex: 1; min-width: 80px; }
+.risk-meter .progress > span { background: linear-gradient(90deg, var(--ok), var(--warn) 55%, var(--danger)); }
+.metric-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .6rem; margin: .75rem 0; }
+.metric { background: var(--surface-2); border-radius: var(--radius); padding: .55rem .7rem; }
+.metric .m-label { font-size: .78rem; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .02em; }
+.metric .m-value { font-size: 1.15rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.factor-list { margin: .3rem 0 .6rem; padding-left: 1.1rem; }
+.factor-list li { margin: .15rem 0; }
+.narrative { white-space: pre-wrap; background: var(--violet-soft); border-radius: var(--radius); padding: .75rem .9rem; margin-top: .6rem; line-height: 1.5; }
+.provider-tag { font-size: .75rem; color: var(--muted); }
+.bucket-row { display: grid; grid-template-columns: 10rem 1fr 2.5rem; gap: .5rem; align-items: center; margin: .3rem 0; }
+.bucket-row .progress { height: 14px; }
+
+/* knowledge base */
+.ask-box textarea { min-height: 4.5rem; }
+.answer { background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--violet); border-radius: var(--radius); padding: .9rem 1rem; margin-top: .75rem; }
+.answer-text { white-space: pre-wrap; line-height: 1.55; }
+.cite { display: inline-block; min-width: 1.4rem; text-align: center; font-size: .75rem; font-weight: 700; color: var(--violet); background: var(--violet-soft); border-radius: 4px; padding: 0 .25rem; margin: 0 .1rem; text-decoration: none; }
+.source-list { list-style: none; padding: 0; margin: .5rem 0 0; display: grid; gap: .45rem; }
+.source-list li { border: 1px solid var(--border); border-radius: var(--radius); padding: .5rem .7rem; background: var(--surface-2); }
+.source-list .src-head { display: flex; gap: .5rem; align-items: baseline; flex-wrap: wrap; }
+.source-list .snippet { font-size: .85rem; color: var(--muted); margin-top: .25rem; white-space: pre-wrap; }
+.source-list li:target { outline: 2px solid var(--violet); }
+.doc-badge { font-size: .72rem; font-weight: 700; padding: .05rem .4rem; border-radius: 4px; background: var(--surface-2); border: 1px solid var(--border); }
+
+/* AI settings & assistant model picker */
+.mode-picker { display: flex; align-items: center; gap: .35rem; margin: .4rem 0 .2rem; font-size: .85rem; }
+.mode-picker select { padding: .2rem .4rem; font-size: .85rem; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); color: var(--text); }
+.endpoint-card { border: 1px solid var(--border); border-radius: var(--radius); padding: .9rem 1rem; background: var(--surface); }
+.endpoint-card legend { font-weight: 700; padding: 0 .3rem; }
+.test-result { margin-top: .4rem; font-size: .9rem; }
+.test-result.ok { color: var(--ok); } .test-result.fail { color: var(--danger); }
+.key-hint { font-family: var(--mono); font-size: .85rem; }
+
+@media (max-width: 640px) {
+  .bucket-row { grid-template-columns: 7rem 1fr 2rem; }
+  .evidence-item { flex-wrap: wrap; }
+}

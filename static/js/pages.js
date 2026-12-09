@@ -187,7 +187,8 @@ async function pageTaskDetail(id) {
   const people = t.can.assign ? await getPeople() : null;
   const evLabel = { created: "Created", status_changed: "Status changed", assigned: "Assigned", reassigned: "Reassigned", updated: "Updated", commented: "Commented",
     submitted: "Submitted for approval", approved: "Approved", changes_requested: "Changes requested",
-    task_accepted: "Accepted by manager", task_declined: "Declined by manager" };
+    task_accepted: "Accepted by manager", task_declined: "Declined by manager", progress: "Progress updated", checklist: "Checklist",
+    evidence_added: "Evidence added", evidence_removed: "Evidence removed", evidence_rule: "Evidence rule changed" };
   main().innerHTML = `<nav aria-label="Breadcrumb" class="small"><a href="#/tasks">Tasks</a> › #${t.id}</nav>
     <div class="page-head"><div><h1>${esc(t.title)}</h1>
       <div class="task-meta">${statusBadge(t.status)} ${flagBadges(t)} ${prioBadge(t.priority)} <span>${esc(t.category)}</span> <span>${esc(relDue(t.due_date))}</span></div></div></div>
@@ -209,6 +210,7 @@ async function pageTaskDetail(id) {
       <div class="grid">
         <section class="card" aria-labelledby="h-desc"><h2 id="h-desc">Description</h2>
           ${t.description ? `<p class="desc">${esc(t.description)}</p>` : `<p class="muted">No description.</p>`}</section>
+        <div id="taskExtras" class="grid"></div>
         ${t.subtasks.length || t.can.edit ? `<section class="card" aria-labelledby="h-sub"><h2 id="h-sub">Subtasks <span class="count">${t.subtasks.length}</span></h2>
           ${t.subtasks.length ? `<ul class="task-list" role="list">${t.subtasks.map((s) => `<li class="task-item"><a class="title" href="#/tasks/${s.id}">${esc(s.title)}</a><div class="task-side">${statusBadge(s.status)}<span class="small muted">${esc(s.assignee_name)}</span></div></li>`).join("")}</ul>` : `<p class="muted small">No subtasks. Large task? Ask the assistant to suggest a breakdown.</p>`}
           <a class="btn btn-sm" href="#/tasks/new?parent=${t.id}">+ Add subtask</a></section>` : ""}
@@ -280,6 +282,7 @@ async function pageTaskDetail(id) {
   });
   $("#aiBreak").addEventListener("click", () => askAssistant(`Break down task #${t.id} into suggested subtasks.`));
   $("#aiReview")?.addEventListener("click", () => askAssistant(`Give me a neutral review brief for the submission on task #${t.id} with suggested review questions.`));
+  renderTaskExtras(t, refresh);   // completion and analysis panels (completion.js)
 }
 
 async function intakeDialog(t, decision, done) {

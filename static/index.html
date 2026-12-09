@@ -8,10 +8,15 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/static/app.css">
   <link rel="stylesheet" href="/static/brand.css">
+  <link rel="stylesheet" href="/static/features.css">
   <script src="/static/js/core.js" defer></script>
   <script src="/static/js/pages.js" defer></script>
   <script src="/static/js/team.js" defer></script>
   <script src="/static/js/reports.js" defer></script>
+  <script src="/static/js/completion.js" defer></script>
+  <script src="/static/js/analysis.js" defer></script>
+  <script src="/static/js/knowledge.js" defer></script>
+  <script src="/static/js/aisettings.js" defer></script>
   <script src="/static/js/assistant.js" defer></script>
 </head>
 <body>
@@ -32,6 +37,8 @@
           <li><a href="#/tasks" data-nav="tasks">Tasks</a></li>
           <li data-role="manager"><a href="#/approvals" data-nav="approvals">Approvals <span class="pill" id="approvalCount" hidden></span></a></li>
           <li data-role="manager"><a href="#/team" data-nav="team">Team</a></li>
+          <li><a href="#/analysis" data-nav="analysis">Analysis</a></li>
+          <li><a href="#/knowledge" data-nav="knowledge">Knowledge</a></li>
           <li><a href="#/reports" data-nav="reports">Reports</a></li>
           <li><a href="#/reminders" data-nav="reminders">Reminders</a></li>
           <li><a href="#/audit" data-nav="audit">Activity log</a></li>
@@ -50,6 +57,7 @@
             <p class="menu-name" id="menuName"></p>
             <a href="#/password">Change password</a>
             <a href="#/settings">Settings &amp; reminders</a>
+            <a href="#/ai-settings" data-role="manager">AI settings</a>
             <button type="button" id="logoutBtn">Sign out</button>
           </div>
         </div>
@@ -66,6 +74,8 @@
         <span class="provider" id="aiProvider"></span>
         <button class="icon-btn" id="assistantClose" aria-label="Close assistant">✕</button>
       </div>
+      <div class="mode-picker"><label for="aiMode">Model:</label><select id="aiMode" aria-describedby="aiModeHint"></select>
+        <span class="sr-only" id="aiModeHint">Choose the built-in assistant, your team's local model or a cloud model</span></div>
       <p class="assistant-note">Suggestions only. Nothing changes until you press <strong>Confirm</strong>. The assistant can never approve work.</p>
       <div class="chat-log" id="chatLog" role="log" aria-live="polite" aria-relevant="additions"></div>
       <div class="quick" id="quickPrompts" aria-label="Suggested prompts"></div>

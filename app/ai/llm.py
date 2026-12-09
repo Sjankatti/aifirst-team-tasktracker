@@ -148,6 +148,29 @@ def set_provider_override(p: Provider | None) -> None:
     _override = p
 
 
+def get_override() -> Provider | None:
+    return _override
+
+
+def embed_texts(base_url: str, api_key: str, model: str, texts: list[str], batch: int = 64) -> list[list[float]]:
+    """Embeddings via the OpenAI-compatible /embeddings endpoint (OpenAI, Ollama /v1, vLLM, LM Studio...)."""
+    base = base_url.rstrip("/")
+    headers = {"Content-Type": "application/json"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+    vectors: list[list[float]] = []
+    for i in range(0, len(texts), batch):
+        data = _post(f"{base}/embeddings", {"model": model, "input": texts[i:i + batch]}, headers)
+        try:
+            rows = sorted(data["data"], key=lambda r: r.get("index", 0))
+            vectors.extend([[float(x) for x in r["embedding"]] for r in rows])
+        except (KeyError, TypeError, ValueError) as exc:
+            raise LLMUnavailable("Malformed embeddings response") from exc
+    if len(vectors) != len(texts):
+        raise LLMUnavailable("Embeddings response did not match the input")
+    return vectors
+
+
 def get_provider() -> Provider | None:
     if _override is not None:
         return _override
