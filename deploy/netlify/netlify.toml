@@ -1,0 +1,32 @@
+# Netlify front end for the AI FIRST Team task tracker.
+# Netlify serves the web app; every /api/* call is forwarded to the Python (FastAPI) backend on Vercel,
+# so the browser sees one origin and sign-in cookies work. Build: scripts/build_netlify.sh copies static/ here.
+[build]
+  publish = "public"
+  command = ""
+
+[[redirects]]
+  from = "/api/*"
+  to = "https://tasktracker-dsu.vercel.app/api/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "DENY"
+    Referrer-Policy = "same-origin"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=()"
+    Strict-Transport-Security = "max-age=31536000; includeSubDomains"
+
+[[headers]]
+  for = "/static/*"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
