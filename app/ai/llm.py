@@ -68,7 +68,15 @@ class OpenAICompatible(Provider):
                     for c in m["tool_calls"]]})
             else:
                 out.append({"role": m["role"], "content": m["content"]})
-        body = {"model": self.model, "messages": out, "max_tokens": settings.llm_max_output_tokens, "temperature": 0.2}
+        body: dict[str, Any] = {"model": self.model, "messages": out}
+        if "api.openai.com" in self.base_url:
+            # OpenAI's own API: newer models take max_completion_tokens, and reasoning models reject temperature.
+            body["max_completion_tokens"] = settings.llm_max_output_tokens
+            if not self.model.lower().startswith(("gpt-5", "gpt-6", "o1", "o3", "o4")):
+                body["temperature"] = 0.2
+        else:
+            body["max_tokens"] = settings.llm_max_output_tokens
+            body["temperature"] = 0.2
         if tools:
             body["tools"] = [{"type": "function", "function": t} for t in tools]
         headers = {"Content-Type": "application/json"}
