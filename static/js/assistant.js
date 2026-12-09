@@ -143,6 +143,7 @@ const routes = [
   [/^#\/reminders$/, pageReminders, "Reminders"],
   [/^#\/settings$/, pageSettings, "Settings"],
   [/^#\/password$/, pageSettings, "Change password"],
+  [/^#\/profile$/, pageProfile, "My profile"],
   [/^#\/audit$/, pageAudit, "Activity log"],
 ];
 

@@ -351,3 +351,18 @@ class KBChunk(Base):
     ord: Mapped[int] = mapped_column(Integer, default=0)
     text: Mapped[str] = mapped_column(Text)
     embedding: Mapped[list | None] = mapped_column(JSON, nullable=True)
+
+
+# ---------------------------------------------------------------- profile
+
+class UserProfile(Base):
+    """Details a person maintains about themselves (their name and email live on users)."""
+    __tablename__ = "user_profiles"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    phone: Mapped[str] = mapped_column(String(30), default="")
+    department: Mapped[str] = mapped_column(String(120), default="")
+    location: Mapped[str] = mapped_column(String(120), default="")      # office, campus, building
+    staff_id: Mapped[str] = mapped_column(String(40), default="")       # university staff / student ID
+    expertise: Mapped[str] = mapped_column(String(300), default="")     # areas of expertise, comma-separated
+    bio: Mapped[str] = mapped_column(Text, default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)

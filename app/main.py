@@ -17,7 +17,7 @@ from sqlalchemy.exc import IntegrityError
 from .config import BASE_DIR, settings
 from .db import SessionLocal, engine, init_db
 from .models import User
-from .routers import ai, ai_settings, analysis, audit, auth, completion, knowledge, reminders, reports, tasks, users
+from .routers import ai, ai_settings, analysis, audit, auth, completion, knowledge, profile, reminders, reports, tasks, users
 from .services.reminders import reminder_loop, run_reminders
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -127,7 +127,7 @@ async def validation_handler(request: Request, exc: RequestValidationError):
     return JSONResponse(status_code=422, content={"detail": "; ".join(msgs[:6]), "errors": msgs})
 
 
-for r in (auth.router, users.router, completion.router, analysis.router, tasks.router, reminders.router, reports.router,
+for r in (auth.router, profile.router, users.router, completion.router, analysis.router, tasks.router, reminders.router, reports.router,
           ai_settings.router, ai.router, knowledge.router, audit.router):
     app.include_router(r)
 

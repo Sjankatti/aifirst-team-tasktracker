@@ -22,14 +22,16 @@ evidence such as the certificate file or a verification link is required before 
 
 * Each person signs in with their `@aifirst.dsu` email and the temporary password from the private sign-in sheet
   (only password hashes are stored in `app/team_roster.json`) and must choose a new password at first sign-in.
-* Anyone can change their password from the account menu → **Change password**.
+* Anyone can change their password from the account menu → **Change password**, and update their own details under
+  **My profile**: name (with title), phone, staff ID, department, office, areas of expertise, a short bio, and their
+  sign-in email (confirmed with their password). Role and job title stay with the manager (Team page → Edit).
 * The manager adds people on the **Team** page (**+ Add employee**, with a temporary password to share privately) and can
   **Edit**, **Reset password**, **Deactivate** or **Delete** them. Deleting reassigns their unfinished tasks to the manager
   and keeps completed work in the history.
 
 Wipe all data and reload the team with `python -m app.team_seed --reset`. API docs are at `/api/docs` (turned off when `APP_ENV=production`).
 
-Run the tests with `pytest` (58 tests: auth, roles, the workflow, reminders, reports, AI safety, completion, analysis,
+Run the tests with `pytest` (63 tests: auth, profiles, roles, the workflow, reminders, reports, AI safety, completion, analysis,
 model settings and the knowledge base). The tests use their own fictional data in `tests/demo_seed.py`. To run them on
 PostgreSQL, set `TEST_DATABASE_URL=postgresql+psycopg://user:pass@host/db`.
 

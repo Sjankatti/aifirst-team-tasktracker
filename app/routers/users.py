@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from .. import permissions as perm
 from ..db import get_db
-from ..models import STATUS_LABELS, Approval, Reminder, Role, Status, Task, TaskEvent, User, utcnow
+from ..models import STATUS_LABELS, Approval, Reminder, Role, Status, Task, TaskEvent, User, UserProfile, utcnow
 from ..schemas import PasswordReset, UserCreate, UserUpdate
 from ..security import (
     current_user, find_user_by_email, hash_password, require_manager, revoke_all_sessions, validate_password_strength,
@@ -95,8 +95,10 @@ def employee_detail(user_id: int, manager: User = Depends(require_manager), db: 
     code, label = account_status(u)
     open_ = sorted((t for t in tasks if t.status != Status.APPROVED.value and t.intake_status != "declined"),
                    key=lambda t: (t.due_date or date.max, t.id))
+    prof = db.get(UserProfile, u.id)
     return {**user_out(u), "status": code, "status_label": label, "added_at": _iso(u.created_at),
             "last_login_at": _iso(u.last_login_at), **_task_stats(tasks),
+            "profile": {f: getattr(prof, f) if prof else "" for f in ("phone", "department", "location", "staff_id", "expertise", "bio")},
             "open_task_list": [{"id": t.id, "title": t.title, "status": t.status,
                                 "status_label": STATUS_LABELS[Status(t.status)],
                                 "due_date": t.due_date.isoformat() if t.due_date else None} for t in open_[:50]]}

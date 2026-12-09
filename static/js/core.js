@@ -40,7 +40,7 @@ function flagBadges(t) {
   else if (t.intake_status === "declined") h += `<span class="flag flag-declined">Declined</span>`;
   return h;
 }
-const initials = (n) => n.split(/\s+/).map((x) => x[0]).slice(0, 2).join("").toUpperCase();
+const initials = (n) => n.replace(/^\s*((Dr|Mr|Ms|Mrs|Prof)\.?\s+)+/i, "").split(/\s+/).filter(Boolean).map((x) => x[0]).slice(0, 2).join("").toUpperCase() || "?";
 const isMgr = () => S.user && S.user.role === "manager";
 
 /* Use the official logo file (static/dsu-logo.png) when it exists; otherwise show a plain "DSU" text badge. */

@@ -89,7 +89,13 @@ async function employeeDetailDialog(id) {
       <dl class="creds"><dt>Account status</dt><dd>${accountChip(u)}</dd>
         <dt>Added</dt><dd>${fmtDate(u.added_at)}</dd>
         <dt>Last sign-in</dt><dd>${u.last_login_at ? fmtDateTime(u.last_login_at) : "Never"}</dd>
+        ${u.profile && u.profile.phone ? `<dt>Phone</dt><dd>${esc(u.profile.phone)}</dd>` : ""}
+        ${u.profile && u.profile.department ? `<dt>Department</dt><dd>${esc(u.profile.department)}</dd>` : ""}
+        ${u.profile && u.profile.location ? `<dt>Office</dt><dd>${esc(u.profile.location)}</dd>` : ""}
+        ${u.profile && u.profile.staff_id ? `<dt>Staff ID</dt><dd>${esc(u.profile.staff_id)}</dd>` : ""}
+        ${u.profile && u.profile.expertise ? `<dt>Expertise</dt><dd>${esc(u.profile.expertise)}</dd>` : ""}
         <dt>Tasks</dt><dd>${u.open_tasks} open · ${u.overdue_tasks} overdue · ${u.blocked_tasks} blocked · ${u.awaiting_approval} awaiting your approval · ${u.approved_last_30_days} approved in the last 30 days</dd></dl>
+      ${u.profile && u.profile.bio ? `<p class="small">${esc(u.profile.bio)}</p>` : ""}
       <h3>Open tasks</h3>
       ${u.open_task_list.length ? `<ul class="plain-list">${u.open_task_list.map((t) => `<li><a href="#/tasks/${t.id}" class="emp-task">#${t.id} ${esc(t.title)}</a> <span class="small muted">· ${esc(t.status_label)} · due ${fmtDate(t.due_date)}</span></li>`).join("")}</ul>` : '<p class="muted">No open tasks.</p>'}` });
   $$(".emp-task", dlg).forEach((a) => a.addEventListener("click", () => dlg.close()));
