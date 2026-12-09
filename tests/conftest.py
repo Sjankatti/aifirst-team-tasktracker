@@ -8,7 +8,6 @@ os.environ.update({
     # Set TEST_DATABASE_URL to run the suite against PostgreSQL instead of a temp SQLite file
     "DATABASE_URL": os.getenv("TEST_DATABASE_URL", f"sqlite:///{Path(_tmp) / 'test.db'}"),
     "SCHEDULER_ENABLED": "false",
-    "SEED_DEMO_DATA": "true",
     "LLM_PROVIDER": "none",
     "SECRET_KEY": "test-secret-key",
     "REMINDER_MAX_PER_USER_PER_HOUR": "50",
@@ -21,7 +20,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from app.ai.llm import set_provider_override  # noqa: E402
 from app.db import Base, SessionLocal, engine  # noqa: E402
 from app.main import app  # noqa: E402
-from app.seed import seed  # noqa: E402
+from tests.demo_seed import seed  # noqa: E402
 
 
 @pytest.fixture(autouse=True)

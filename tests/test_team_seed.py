@@ -30,8 +30,8 @@ def test_ai_first_team_roster_loaded():
         assert sum(u.job_title == "Team Lead" for u in staff) == 5
         assert sum(u.job_title == "Intern" for u in staff) == 9
         tasks = db.scalars(select(Task)).all()
-        assert len(tasks) == len(staff)
-        assert {t.assignee_id for t in tasks} == {u.id for u in staff}
+        assert len(tasks) == len(users) == 27                             # everyone, the manager included
+        assert {t.assignee_id for t in tasks} == {u.id for u in users}
         assert all(t.title == DEFAULT_TASK_TITLE and t.status == "not_started" and t.due_date for t in tasks)
 
 

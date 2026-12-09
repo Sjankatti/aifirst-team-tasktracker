@@ -1,18 +1,16 @@
-"""Demo data for development. Run: python -m app.seed  (use --reset to wipe first)."""
+"""Fictional demo data used only by the automated tests (the app itself always loads the AI FIRST Team roster)."""
 from __future__ import annotations
 
 import random
-import sys
 from datetime import date, datetime, timedelta
 
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from .db import Base, SessionLocal, engine, init_db
-from .models import Approval, Notification, Role, Task, TaskComment, TaskEvent, User, utcnow
-from .schemas import AssignIn, CommentIn, ReviewIn, StatusChange, SubmitIn, TaskCreate
-from .security import hash_password
-from .services import tasks as svc
+from app.models import Approval, Notification, Role, Task, TaskComment, TaskEvent, User, utcnow
+from app.schemas import AssignIn, CommentIn, ReviewIn, StatusChange, SubmitIn, TaskCreate
+from app.security import hash_password
+from app.services import tasks as svc
 
 DEMO_PASSWORDS = {"manager": "Manager123!", "employee": "Employee123!"}
 
@@ -139,18 +137,3 @@ def seed(db: Session) -> None:
     db.query(Notification).delete()
     db.commit()
 
-
-def main() -> None:
-    if "--reset" in sys.argv:
-        Base.metadata.drop_all(engine)
-    init_db()
-    with SessionLocal() as db:
-        if db.scalar(select(User.id).limit(1)):
-            print("Database already has users; use --reset to recreate demo data.")
-            return
-        seed(db)
-    print("Demo data created. Sign in as manager@example.com / Manager123! or priya@example.com / Employee123!")
-
-
-if __name__ == "__main__":
-    main()

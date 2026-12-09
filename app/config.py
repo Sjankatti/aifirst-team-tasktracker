@@ -97,7 +97,6 @@ class Settings:
     llm_max_output_tokens: int = _int("LLM_MAX_OUTPUT_TOKENS", 1200)
     ai_rate_limit_per_hour: int = _int("AI_RATE_LIMIT_PER_HOUR", 60)
 
-    seed_demo_data: bool = _bool("SEED_DEMO_DATA", False)  # false: load the AI FIRST Team roster
     # Serverless hosts (e.g. Vercel) cannot run a background loop: run the reminder engine
     # opportunistically on incoming requests instead (at most once per interval).
     reminders_on_request: bool = _bool("REMINDERS_ON_REQUEST", False)

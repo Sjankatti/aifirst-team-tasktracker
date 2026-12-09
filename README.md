@@ -15,22 +15,28 @@ cp .env.example .env                                     # optional: works with 
 uvicorn app.main:app --reload
 ```
 
-Open <http://localhost:8000>. On first start the app creates the SQLite database and loads demo data.
+Open <http://localhost:8000>. On first start the app creates the database and loads the **AI FIRST Team**
+(Dayananda Sagar University): Dr. Prakash S as manager, with 5 team leads, 12 team members and 9 interns reporting to him.
+There is no demo data. Everyone, the manager included, starts with the task **Certificate completion** (due in 30 days;
+evidence such as the certificate file or a verification link is required before it can be submitted).
 
-| Role | Email | Password |
-|---|---|---|
-| Manager (team of 4) | `manager@example.com` | `Manager123!` |
-| Employee | `priya@example.com` (also `rahul@`, `meera@`, `arjun@`) | `Employee123!` |
-| Second manager (separate team, to show data isolation) | `manager2@example.com` | `Manager123!` |
+* Each person signs in with their `@aifirst.dsu` email and the temporary password from the private sign-in sheet
+  (only password hashes are stored in `app/team_roster.json`) and must choose a new password at first sign-in.
+* Anyone can change their password from the account menu → **Change password**.
+* The manager adds people on the **Team** page (**+ Add employee**, with a temporary password to share privately) and can
+  **Edit**, **Reset password**, **Deactivate** or **Delete** them. Deleting reassigns their unfinished tasks to the manager
+  and keeps completed work in the history.
 
-Reset the demo data with `python -m app.seed --reset`. API docs are at `/api/docs` (turned off when `APP_ENV=production`).
+Wipe all data and reload the team with `python -m app.team_seed --reset`. API docs are at `/api/docs` (turned off when `APP_ENV=production`).
 
-Run the tests with `pytest`. There are 30 tests covering auth, RBAC, the workflow, reminders, reports and AI safety. To run them on PostgreSQL, set `TEST_DATABASE_URL=postgresql+psycopg://user:pass@host/db`.
+Run the tests with `pytest` (58 tests: auth, roles, the workflow, reminders, reports, AI safety, completion, analysis,
+model settings and the knowledge base). The tests use their own fictional data in `tests/demo_seed.py`. To run them on
+PostgreSQL, set `TEST_DATABASE_URL=postgresql+psycopg://user:pass@host/db`.
 
 ### PostgreSQL deployment
 
 ```bash
-cp .env.example .env     # set SECRET_KEY, APP_ENV=production, COOKIE_SECURE=true (behind HTTPS), SEED_DEMO_DATA=false
+cp .env.example .env     # set SECRET_KEY, APP_ENV=production, COOKIE_SECURE=true (behind HTTPS)
 docker compose up --build
 ```
 
@@ -94,7 +100,7 @@ API keys are read only on the server and are never sent to the browser.
 
 * **Completion** — every task has progress (set by hand, or from its checklist), a checklist, and evidence
   (uploaded files up to 3.5 MB, stored in the database, or links). Managers can require evidence before a task can be
-  submitted; the seeded "Complete certificates" tasks require it. Files are always served as downloads.
+  submitted; the initial "Certificate completion" tasks require it. Files are always served as downloads.
 * **Analysis** — per task: health (On track / At risk / Behind), a 0-100 risk score with its reasons, progress against
   time used, a straight-line finish forecast, effort, blockers, review rounds and suggested next steps. "Explain with AI"
   turns the figures into a short narrative. The **Analysis** page shows team completion rate, on-time rate, cycle and

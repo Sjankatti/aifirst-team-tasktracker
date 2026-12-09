@@ -88,7 +88,7 @@ def test_seeded_certificate_tasks_require_evidence(db):
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
     seed_team(db)
-    tasks = db.scalars(select(Task).where(Task.title == "Complete certificates")).all()
+    tasks = db.scalars(select(Task).where(Task.title == "Certificate completion")).all()
     assert tasks and all(db.get(TaskCompletion, t.id).evidence_required for t in tasks)
 
 
