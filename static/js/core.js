@@ -206,4 +206,3 @@ async function getPeople(force = false) {
   if (!S.people || force) S.people = await api("GET", "/api/users");
   return S.people;
 }
-
