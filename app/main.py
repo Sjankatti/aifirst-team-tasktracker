@@ -12,12 +12,12 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, select, text
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DataError, IntegrityError, StatementError
 
 from .config import BASE_DIR, settings
 from .db import SessionLocal, engine, init_db
 from .models import User
-from .routers import ai, ai_settings, analysis, audit, auth, completion, knowledge, profile, reminders, reports, tasks, users
+from .routers import ai, ai_settings, analysis, audit, auth, completion, extras, knowledge, profile, reminders, reports, tasks, users
 from .services.reminders import reminder_loop, run_reminders
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -117,6 +117,23 @@ async def _integrity(_request: Request, _exc: IntegrityError):
                         status_code=409)
 
 
+def _out_of_range(_request: Request, _exc: Exception) -> JSONResponse:
+    return JSONResponse({"detail": "A number in the request is out of range."}, status_code=422)
+
+
+# IDs or counts larger than the database integer type (e.g. 9223372036854775808) raise OverflowError on SQLite and
+# DataError on PostgreSQL. They are client errors, not server errors.
+app.add_exception_handler(OverflowError, _out_of_range)
+app.add_exception_handler(DataError, _out_of_range)
+
+
+@app.exception_handler(StatementError)
+async def _statement_error(request: Request, exc: StatementError):
+    if isinstance(exc.orig, (OverflowError, ValueError)):
+        return _out_of_range(request, exc)
+    raise exc
+
+
 @app.exception_handler(RequestValidationError)
 async def validation_handler(request: Request, exc: RequestValidationError):
     msgs = []
@@ -127,7 +144,7 @@ async def validation_handler(request: Request, exc: RequestValidationError):
     return JSONResponse(status_code=422, content={"detail": "; ".join(msgs[:6]), "errors": msgs})
 
 
-for r in (auth.router, profile.router, users.router, completion.router, analysis.router, tasks.router, reminders.router, reports.router,
+for r in (auth.router, profile.router, users.router, completion.router, analysis.router, extras.router, tasks.router, reminders.router, reports.router,
           ai_settings.router, ai.router, knowledge.router, audit.router):
     app.include_router(r)
 

@@ -1,7 +1,6 @@
 """Task completion, analysis, local/cloud model settings and the RAG knowledge base."""
 import io
 import zipfile
-from datetime import date, timedelta
 
 from sqlalchemy import select
 

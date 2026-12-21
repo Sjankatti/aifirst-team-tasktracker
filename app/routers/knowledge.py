@@ -4,12 +4,13 @@ from __future__ import annotations
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..ai import config_store
 from ..db import get_db
+from ..schemas import NoNulModel
 from ..models import KBChunk, KBDocument, User
 from ..security import current_user, require_manager
 from ..services import knowledge as K
@@ -19,14 +20,14 @@ from ..services.completion import safe_filename
 router = APIRouter(prefix="/api/kb", tags=["knowledge"])
 
 
-class TextDocIn(BaseModel):
+class TextDocIn(NoNulModel):
     model_config = ConfigDict(extra="forbid")
     title: str = Field(min_length=2, max_length=200)
     text: str = Field(min_length=20, max_length=200_000)
     visibility: Literal["team", "private"] = "team"
 
 
-class AskIn(BaseModel):
+class AskIn(NoNulModel):
     model_config = ConfigDict(extra="forbid")
     question: str = Field(min_length=2, max_length=1000)
     mode: Literal["auto", "builtin", "local", "cloud"] = "auto"

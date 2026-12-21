@@ -5,7 +5,7 @@ from sqlalchemy import select
 from app.ai.llm import LLMResponse, LLMUnavailable, Provider, ToolCall, set_provider_override
 from app.ai.privacy import redact
 from app.ai.tools import TOOLS, tool_schemas
-from app.models import AIProposal, AuditEvent, Task, TaskEvent, User
+from app.models import AuditEvent, Task, User
 
 
 class ScriptedLLM(Provider):

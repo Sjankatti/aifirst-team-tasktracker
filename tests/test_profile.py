@@ -1,7 +1,7 @@
 """Everyone can update their own profile: name, contact details and sign-in email."""
 from sqlalchemy import select
 
-from app.models import AuditEvent, User
+from app.models import AuditEvent
 
 
 def test_employee_updates_name_and_details(priya, manager, db):

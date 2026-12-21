@@ -5,12 +5,13 @@ import time
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ConfigDict, Field
 from sqlalchemy.orm import Session
 
 from ..ai import config_store as cs
 from ..ai.llm import LLMUnavailable
 from ..db import get_db
+from ..schemas import NoNulModel
 from ..models import AISetting, User
 from ..security import current_user, require_manager
 from ..services.audit import audit
@@ -18,7 +19,7 @@ from ..services.audit import audit
 router = APIRouter(prefix="/api/ai", tags=["ai-settings"])
 
 
-class AISettingsIn(BaseModel):
+class AISettingsIn(NoNulModel):
     model_config = ConfigDict(extra="forbid")
     default_mode: Literal["auto", "builtin", "local", "cloud"] = "auto"
     local_enabled: bool = False
@@ -36,7 +37,7 @@ class AISettingsIn(BaseModel):
     fallback_to_other: bool = True
 
 
-class TestIn(BaseModel):
+class TestIn(NoNulModel):
     model_config = ConfigDict(extra="forbid")
     target: Literal["local", "cloud", "embeddings"]
 

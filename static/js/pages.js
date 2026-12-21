@@ -36,7 +36,7 @@ function taskItem(t, opts = {}) {
     <div><a class="title" href="#/tasks/${t.id}">${esc(t.title)}</a> <span class="muted small mono">#${t.id}</span>
       <div class="task-meta">${prioBadge(t.priority)}<span>${esc(t.category)}</span>
         <span>${esc(relDue(t.due_date))}</span>${opts.showAssignee !== false ? `<span>👤 ${esc(t.assignee_name)}</span>` : ""}
-        ${t.estimated_hours != null ? `<span>${t.estimated_hours}h est.</span>` : ""}${t.source === "proposed" ? `<span class="flag flag-due_soon">Needs owner</span>` : ""}</div></div>
+        ${t.estimated_hours != null ? `<span>${t.estimated_hours}h est.</span>` : ""}${t.source === "proposed" ? `<span class="flag flag-due_soon">Needs owner</span>` : ""}${t.repeats ? `<span class="flag flag-repeat" title="${esc(t.repeats)}">↻ Repeats</span>` : ""}</div></div>
     <div class="task-side">${statusBadge(t.status)}${flagBadges(t)}</div></li>`;
 }
 
@@ -109,10 +109,11 @@ async function pageTasks() {
   $("#taskResults").innerHTML = data.tasks.length
     ? `<p class="muted small" role="status">${data.tasks.length} task${data.tasks.length === 1 ? "" : "s"}</p><div class="table-wrap"><table><caption class="sr-only">Tasks</caption>
       <thead><tr><th scope="col">Task</th><th scope="col">Status</th><th scope="col">Priority</th><th scope="col">Assignee</th><th scope="col">Due</th><th scope="col" class="num">Est. h</th></tr></thead>
-      <tbody>${data.tasks.map((t) => `<tr><td><a href="#/tasks/${t.id}">${esc(t.title)}</a> <span class="muted small mono">#${t.id}</span><div class="small muted">${esc(t.category)}</div></td>
+      <tbody>${data.tasks.map((t) => `<tr><td><a href="#/tasks/${t.id}">${esc(t.title)}</a> <span class="muted small mono">#${t.id}</span><div class="small muted">${esc(t.category)}${t.repeats ? ` · ↻ ${esc(t.repeats)}` : ""}</div></td>
         <td>${statusBadge(t.status)} ${flagBadges(t)}</td><td>${prioBadge(t.priority)}</td><td>${esc(t.assignee_name)}</td>
         <td>${fmtDate(t.due_date)}</td><td class="num">${t.estimated_hours ?? "—"}</td></tr>`).join("")}</tbody></table></div>`
     : `<div class="card">${emptyHtml("🔍", p.toString() ? "No tasks match these filters." : "No tasks yet.", `<a class="btn btn-primary" href="#/tasks/new">Create a task</a>`)}</div>`;
+  enhanceTaskList(data.tasks);   // bulk actions and calendar export (extras.js)
 }
 
 async function pageTaskForm(id) {
@@ -188,7 +189,7 @@ async function pageTaskDetail(id) {
   const evLabel = { created: "Created", status_changed: "Status changed", assigned: "Assigned", reassigned: "Reassigned", updated: "Updated", commented: "Commented",
     submitted: "Submitted for approval", approved: "Approved", changes_requested: "Changes requested",
     task_accepted: "Accepted by manager", task_declined: "Declined by manager", progress: "Progress updated", checklist: "Checklist",
-    evidence_added: "Evidence added", evidence_removed: "Evidence removed", evidence_rule: "Evidence rule changed" };
+    evidence_added: "Evidence added", evidence_removed: "Evidence removed", evidence_rule: "Evidence rule changed", recurrence: "Repeat" };
   main().innerHTML = `<nav aria-label="Breadcrumb" class="small"><a href="#/tasks">Tasks</a> › #${t.id}</nav>
     <div class="page-head"><div><h1>${esc(t.title)}</h1>
       <div class="task-meta">${statusBadge(t.status)} ${flagBadges(t)} ${prioBadge(t.priority)} <span>${esc(t.category)}</span> <span>${esc(relDue(t.due_date))}</span></div></div></div>
@@ -282,7 +283,8 @@ async function pageTaskDetail(id) {
   });
   $("#aiBreak").addEventListener("click", () => askAssistant(`Break down task #${t.id} into suggested subtasks.`));
   $("#aiReview")?.addEventListener("click", () => askAssistant(`Give me a neutral review brief for the submission on task #${t.id} with suggested review questions.`));
-  renderTaskExtras(t, refresh);   // completion and analysis panels (completion.js)
+  enhanceTaskDetail(t);            // duplicate, repeat badge, @mention hint (extras.js)
+  renderTaskExtras(t, refresh);   // completion, time log, repeat and analysis panels (completion.js, extras.js)
 }
 
 async function intakeDialog(t, decision, done) {

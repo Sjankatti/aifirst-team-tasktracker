@@ -31,8 +31,12 @@ async function renderTaskExtras(t, refreshTask) {
   const host = $("#taskExtras");
   if (!host) return;
   host.innerHTML = `<section class="card" aria-labelledby="h-compl" id="complCard">${loadingHtml("Loading completion…")}</section>
+    <section class="card" aria-labelledby="h-time" id="timeCard">${loadingHtml("Loading time log…")}</section>
+    <section class="card" aria-labelledby="h-repeat" id="repeatCard">${loadingHtml("Loading…")}</section>
     <section class="card" aria-labelledby="h-anal" id="analCard">${loadingHtml("Analysing…")}</section>`;
   try { await renderCompletion(t, refreshTask); } catch (e) { $("#complCard").innerHTML = errorHtml(e, false); }
+  try { await renderTimeLog(t, refreshTask); } catch (e) { $("#timeCard").innerHTML = errorHtml(e, false); }
+  try { await renderRecurrence(t, refreshTask); } catch (e) { const c = $("#repeatCard"); if (c) c.innerHTML = errorHtml(e, false); }
   try { await renderAnalysis(t); } catch (e) { $("#analCard").innerHTML = errorHtml(e, false); }
 }
 

@@ -4,12 +4,13 @@ from __future__ import annotations
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session, undefer
 
 from .. import permissions as perm
 from ..db import get_db
+from ..schemas import NoNulModel
 from ..models import TaskAttachment, User
 from ..security import current_user
 from ..services import completion as C
@@ -17,25 +18,25 @@ from ..services import completion as C
 router = APIRouter(prefix="/api/tasks", tags=["completion"])
 
 
-class CompletionIn(BaseModel):
+class CompletionIn(NoNulModel):
     model_config = ConfigDict(extra="forbid")
     progress_pct: int | None = Field(default=None, ge=0, le=100)
     completion_note: str | None = Field(default=None, max_length=2000)
     evidence_required: bool | None = None
 
 
-class ChecklistIn(BaseModel):
+class ChecklistIn(NoNulModel):
     model_config = ConfigDict(extra="forbid")
     text: str = Field(min_length=1, max_length=300)
 
 
-class ChecklistPatch(BaseModel):
+class ChecklistPatch(NoNulModel):
     model_config = ConfigDict(extra="forbid")
     done: bool | None = None
     text: str | None = Field(default=None, min_length=1, max_length=300)
 
 
-class LinkIn(BaseModel):
+class LinkIn(NoNulModel):
     model_config = ConfigDict(extra="forbid")
     url: str = Field(min_length=8, max_length=1000)
     note: str = Field(default="", max_length=300)

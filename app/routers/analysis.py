@@ -5,11 +5,12 @@ from datetime import date, timedelta
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, ConfigDict
+from pydantic import ConfigDict
 from sqlalchemy.orm import Session
 
 from .. import permissions as perm
 from ..db import get_db
+from ..schemas import NoNulModel
 from ..models import User
 from ..security import current_user
 from ..services import analysis
@@ -17,7 +18,7 @@ from ..services import analysis
 router = APIRouter(prefix="/api", tags=["analysis"])
 
 
-class NarrativeIn(BaseModel):
+class NarrativeIn(NoNulModel):
     model_config = ConfigDict(extra="forbid")
     mode: Literal["auto", "builtin", "local", "cloud"] = "auto"
 

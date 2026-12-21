@@ -8,7 +8,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.models import Approval, Notification, Role, Task, TaskComment, TaskEvent, User, utcnow
-from app.schemas import AssignIn, CommentIn, ReviewIn, StatusChange, SubmitIn, TaskCreate
+from app.schemas import CommentIn, ReviewIn, StatusChange, SubmitIn, TaskCreate
 from app.security import hash_password
 from app.services import tasks as svc
 

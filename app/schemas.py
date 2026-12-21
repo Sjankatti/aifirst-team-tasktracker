@@ -24,7 +24,25 @@ def to_naive_utc(v: datetime | None) -> datetime | None:
     return v
 
 
-class Strict(BaseModel):
+def _reject_nul(v):
+    if isinstance(v, str) and "\x00" in v:
+        raise ValueError("Text cannot contain NUL characters")
+    if isinstance(v, list):
+        for x in v:
+            _reject_nul(x)
+    return v
+
+
+class NoNulModel(BaseModel):
+    """Rejects NUL characters in text: PostgreSQL cannot store them, so they would otherwise cause a server error."""
+
+    @field_validator("*", mode="after")
+    @classmethod
+    def _no_nul(cls, v):
+        return _reject_nul(v)
+
+
+class Strict(NoNulModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     @field_validator("reminder_at", "remind_at", mode="after", check_fields=False)

@@ -26,7 +26,7 @@ def list_tasks(
     flag: Literal["overdue", "due_soon", "blocked", "awaiting_approval", "unassigned"] | None = None,
     scope: Literal["all", "mine", "created", "team"] = "all",
     sort: Literal["due", "priority", "updated", "created"] = "due",
-    limit: int = Query(default=200, le=500),
+    limit: int = Query(default=200, ge=1, le=500),
 ):
     stmt = perm.visible_tasks_query(db, user)
     if scope == "mine":
@@ -44,8 +44,9 @@ def list_tasks(
     if category:
         stmt = stmt.where(Task.category == category)
     if q:
-        like = f"%{q}%"
-        stmt = stmt.where(or_(Task.title.ilike(like), Task.description.ilike(like)))
+        # Escape LIKE wildcards so a search for "100%" or "a_b" matches those characters literally
+        like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        stmt = stmt.where(or_(Task.title.ilike(like, escape="\\"), Task.description.ilike(like, escape="\\")))
     if flag == "unassigned":
         stmt = stmt.where(Task.assignee_id.is_(None))
     tasks = db.scalars(stmt).all()

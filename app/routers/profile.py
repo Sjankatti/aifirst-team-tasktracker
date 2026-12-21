@@ -8,10 +8,11 @@ from __future__ import annotations
 import re
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import ConfigDict, Field, field_validator
 from sqlalchemy.orm import Session
 
 from ..db import get_db
+from ..schemas import NoNulModel
 from ..models import User, UserProfile
 from ..security import current_user, find_user_by_email, verify_password
 from ..services.audit import audit
@@ -24,7 +25,7 @@ _PHONE_RE = re.compile(r"^[+0-9 ()\-./]{6,30}$")
 FIELDS = ("phone", "department", "location", "staff_id", "expertise", "bio")
 
 
-class ProfileIn(BaseModel):
+class ProfileIn(NoNulModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     full_name: str = Field(min_length=2, max_length=120)
     phone: str = Field(default="", max_length=30)
@@ -50,7 +51,7 @@ class ProfileIn(BaseModel):
         return v
 
 
-class EmailChangeIn(BaseModel):
+class EmailChangeIn(NoNulModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     new_email: str = Field(pattern=_EMAIL_RE, max_length=254)
     current_password: str = Field(min_length=1, max_length=200)

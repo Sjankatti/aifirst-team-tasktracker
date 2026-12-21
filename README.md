@@ -31,8 +31,7 @@ evidence such as the certificate file or a verification link is required before 
 
 Wipe all data and reload the team with `python -m app.team_seed --reset`. API docs are at `/api/docs` (turned off when `APP_ENV=production`).
 
-Run the tests with `pytest` (63 tests: auth, profiles, roles, the workflow, reminders, reports, AI safety, completion, analysis,
-model settings and the knowledge base). The tests use their own fictional data in `tests/demo_seed.py`. To run them on
+Run the tests with `pytest` (see **Testing** below: 424 tests across unit, integration, fuzz and browser suites). The tests use their own fictional data in `tests/demo_seed.py`. To run them on
 PostgreSQL, set `TEST_DATABASE_URL=postgresql+psycopg://user:pass@host/db`.
 
 ### PostgreSQL deployment
@@ -120,6 +119,63 @@ API keys are read only on the server and are never sent to the browser.
   merged in with reciprocal-rank fusion. The assistant has a `search_knowledge` tool. Without a model, the most
   relevant sentences are quoted with their sources.
 
+## Time log, repeating tasks, @mentions, bulk actions and calendar export
+
+* **Time log** — on a task's page, the assignee (or their manager) logs hours spent, with a date and a short note.
+  The task's *actual effort* becomes the total, and the card shows time used against the estimate (with an
+  "Over estimate" flag). Limits: no future dates, at most 90 days back, at most 24 hours per person per day across all
+  tasks. Entries lock once the task is approved; people remove their own entries, managers anyone's.
+* **Repeating tasks** — give a task a due date, then *Repeat → daily / weekly / monthly, every N, until (optional)*.
+  When the task is approved, the next one is created automatically: same owner, checklist copied unticked, evidence
+  rule kept, due date moved on (monthly dates clamp to the month end, e.g. 31 Jan → 28 Feb; a task approved late catches
+  up to today). It happens once per task even if it is reopened and approved again, and the series stops at the end
+  date or with *Stop repeating*. If the owner has left, the next occurrence is unassigned for the manager to assign.
+* **@mentions** — type `@Full Name`, `@First` (when unique) or `@email-handle` in a comment to notify that person.
+  Only people who can open the task (its assignee, creator and their managers) can be mentioned, so nothing leaks. The
+  comment box lists who can be mentioned; click a name to insert it.
+* **Bulk actions (managers)** — on the Tasks page, tick tasks (or *select all*) and assign, change priority, due date
+  or status, or add the same comment. Each task is checked and saved separately; any that can't be changed are listed
+  with the reason.
+* **Duplicate** — copy any task you can see (with or without its checklist); the copy follows the normal rules for who
+  it is assigned to.
+* **Export to calendar** — *Tasks → Export to calendar* downloads an `.ics` file of your open tasks with due dates
+  (all-day events) for Google Calendar, Outlook or Apple Calendar. `?scope=all` includes everything you can see.
+
+API: `GET/POST /api/tasks/{id}/timelogs`, `DELETE /api/tasks/{id}/timelogs/{entry}`,
+`GET/PUT/DELETE /api/tasks/{id}/recurrence`, `GET /api/tasks/{id}/mentionable`, `POST /api/tasks/{id}/duplicate`,
+`POST /api/tasks/bulk`, `GET /api/tasks/export.ics`. New tables (`task_time_logs`, `task_recurrence`) are created
+automatically on start-up; existing tables are unchanged.
+
+## Testing
+
+```bash
+pip install -r requirements-dev.txt
+pytest -m "not fuzz and not e2e"     # unit + integration: fast (~1 min)
+pytest -m fuzz                        # fuzzing (~4 min); deeper: FUZZ_EXAMPLES=200 pytest -m fuzz
+pytest -m e2e                         # browser tests (needs `playwright install chromium` or CHROME_PATH)
+pytest                                # everything
+```
+
+| Suite | Files | What it covers |
+|---|---|---|
+| **Unit** | `tests/test_unit.py` | Date maths for repeats (month ends, leap years), the @mention parser, calendar escaping and line folding, request validation, password hashing and strength, session-token tampering and expiry, workflow transition table, due/overdue flags, progress rules, time-log and repeat services, and that the task list query and the per-task permission check always agree. |
+| **Integration** | `tests/test_features.py`, `test_core.py`, `test_profile.py`, `test_accounts_intake.py`, `test_ai.py`, `test_completion_ai.py`, `test_team_seed.py` | The HTTP API against a real database: every new feature end to end including permissions (other employees and other teams get 404), validation, limits and edge cases, plus the original auth, roles, workflow, reminders, reports, AI-safety, completion and knowledge-base tests. |
+| **Fuzz** | `tests/test_fuzz.py` | *API fuzzing* with Schemathesis: every endpoint in the OpenAPI schema receives generated valid and invalid input, as a manager, as an employee and signed out; no request may cause a server error, and signed-out requests must always be refused. *Property tests* with Hypothesis for the parsers and date maths. *Stateful fuzzing*: random sequences of status changes, submissions, reviews, assignments, time logs and repeat rules by four different people, checking after every step that statuses and approval records agree, nobody reviews their own work, a repeating task creates at most one next occurrence, and someone from another team never changes anything. |
+| **End-to-end** | `tests/test_e2e_browser.py` | A real server and headless Chrome: log time, set a repeat, duplicate, insert an @mention, bulk-change priority, download the calendar file, and check employees see no bulk controls. Fails on any JavaScript error or failed request. |
+
+All suites pass on SQLite and PostgreSQL 16 (`TEST_DATABASE_URL=...`).
+
+### Bugs found by the new tests and fixed
+* **Server errors on out-of-range numbers** — any ID larger than the database integer (e.g. `/api/tasks/9223372036854775808`,
+  or such a number as `parent_id` or `assignee_id`) crashed with a 500 on about 40 endpoints. These now return 422.
+* **NUL characters** — text containing `\x00` is accepted by SQLite but makes PostgreSQL (Supabase) fail with a 500.
+  All request text is now validated and such input gets a clear 422.
+* **Lost changes on duplicate notifications** — when two notifications with the same key raced, the code rolled back the
+  whole database transaction, silently discarding the caller's other changes. It now uses a savepoint, so only the
+  duplicate notification is dropped.
+* **Search wildcards** — searching for `%` or `_` matched every task; they are now matched literally.
+* **List limit** — `limit=0` or a negative limit returned wrong results; it must now be 1–500.
+
 ## Agentic AI design
 
 ```
@@ -159,12 +215,14 @@ app/
   permissions.py     all authorization rules
   security.py        hashing, sessions, CSRF, auth dependencies
   schemas.py         request validation
-  services/          tasks (state machine and approvals), reminders, notify, reports, audit
+  services/          tasks (state machine, approvals, @mentions), worklog, recurrence, completion, analysis,
+                     knowledge, reminders, notify, reports, audit
   ai/                llm.py (providers), tools.py, agent.py, proposals.py, fallback.py, privacy.py
-  routers/           auth, users, tasks, reminders, reports, ai, audit
+  routers/           auth, users, tasks, extras (time log, repeat, bulk, duplicate, calendar), completion,
+                     analysis, knowledge, profile, reminders, reports, ai, ai_settings, audit
   seed.py            demo data
 static/              index.html, app.css, app.js
-tests/               pytest suite (SQLite by default, PostgreSQL optional)
+tests/               unit, integration, fuzz and browser tests (SQLite by default, PostgreSQL optional)
 docs/                generated DDL for SQLite and PostgreSQL
 ```
 

@@ -5,6 +5,7 @@ and the AI proposal executor share exactly the same rules.
 """
 from __future__ import annotations
 
+import re
 from datetime import date, datetime, timedelta
 
 from fastapi import HTTPException
@@ -13,10 +14,10 @@ from sqlalchemy.orm import Session
 
 from .. import permissions as perm
 from ..models import (
-    STATUS_LABELS, Approval, Reminder, Status, Task, TaskComment, TaskEvent, User, utcnow,
+    STATUS_LABELS, Approval, Reminder, Status, Task, TaskComment, TaskEvent, TaskRecurrence, User, utcnow,
 )
 from ..schemas import AssignIn, CommentIn, IntakeReviewIn, ReviewIn, StatusChange, SubmitIn, TaskCreate, TaskUpdate
-from . import completion
+from . import completion, recurrence
 from .audit import audit
 from .notify import notify
 
@@ -202,11 +203,61 @@ def assign(db: Session, actor: User, task: Task, data: AssignIn, via_ai: bool = 
     return task
 
 
+def mention_candidates(db: Session, task: Task, exclude_id: int | None = None) -> list[User]:
+    """People who can open this task and so may be @mentioned on it: assignee, creator and their managers."""
+    ids: set[int] = set()
+    for uid in (task.assignee_id, task.creator_id):
+        if uid is None:
+            continue
+        ids.add(uid)
+        u = db.get(User, uid)
+        if u and u.manager_id:
+            ids.add(u.manager_id)
+    ids.discard(exclude_id)
+    users = [db.get(User, i) for i in sorted(ids)]
+    return [u for u in users if u and u.is_active and u.deleted_at is None and can_view(db, u, task)]
+
+
+def can_view(db: Session, user: User, task: Task) -> bool:
+    return perm.can_view_task(db, user, task)
+
+
+_TITLES = re.compile(r"^\s*((dr|mr|ms|mrs|prof)\.?\s+)+", re.I)
+
+
+def find_mentions(body: str, candidates: list[User]) -> list[User]:
+    """Match @Full Name, @Name-without-title, @first name (when unique) or @email-local-part, case-insensitively."""
+    if "@" not in body:
+        return []
+    text = " " + body.lower()
+    found: list[User] = []
+    firsts: dict[str, list[User]] = {}
+    for u in candidates:
+        plain = _TITLES.sub("", u.full_name).strip().lower()
+        if plain:
+            firsts.setdefault(plain.split()[0], []).append(u)
+    for u in candidates:
+        full = u.full_name.lower().strip()
+        plain = _TITLES.sub("", u.full_name).strip().lower()
+        local = u.email.split("@")[0].lower()
+        first = plain.split()[0] if plain else ""
+        keys = {full, plain, local} | ({first} if first and len(firsts.get(first, [])) == 1 else set())
+        for k in keys:
+            if k and re.search(r"(?<![\w@])@" + re.escape(k) + r"(?![\w])", text):
+                found.append(u)
+                break
+    return found
+
+
 def add_comment(db: Session, actor: User, task: Task, data: CommentIn, via_ai: bool = False) -> TaskComment:
     c = TaskComment(task_id=task.id, author_id=actor.id, body=data.body, kind=data.kind, via_ai=via_ai)
     db.add(c)
     task.updated_at = utcnow()
     _event(db, task, actor, "commented", note=data.body[:200], via_ai=via_ai)
+    db.flush()
+    for u in find_mentions(data.body, mention_candidates(db, task, exclude_id=actor.id)):
+        notify(db, u, "mention", f"{actor.full_name} mentioned you: {task.title}", data.body[:300],
+               f"mention:{c.id}:{u.id}", task.id)
     audit(db, actor.id, "task.comment", "task", task.id, {"kind": data.kind, "via_ai": via_ai}, ai_related=via_ai)
     db.commit()
     return c
@@ -247,6 +298,7 @@ def submit(db: Session, actor: User, task: Task, data: SubmitIn) -> Task:
         appr.decision_comment = "Self-completed: no reviewing manager above this user."
         task.status, task.completed_at, task.reviewed_by_id = Status.APPROVED.value, now, actor.id
         _event(db, task, actor, "approved", STATUS_LABELS[Status.SUBMITTED], STATUS_LABELS[Status.APPROVED], appr.decision_comment)
+        recurrence.on_approved(db, actor, task)
     audit(db, actor.id, "task.submit", "task", task.id, {"reviewer_id": reviewer.id if reviewer else None})
     db.commit()
     return task
@@ -266,6 +318,7 @@ def review(db: Session, actor: User, task: Task, data: ReviewIn) -> Task:
     task.status, task.reviewed_by_id, task.updated_at = new.value, actor.id, now
     if new == Status.APPROVED:
         task.completed_at = now
+        recurrence.on_approved(db, actor, task)
     _event(db, task, actor, "approved" if new == Status.APPROVED else "changes_requested",
            STATUS_LABELS[Status.SUBMITTED], STATUS_LABELS[new], data.comment or None)
     if data.comment.strip():
@@ -353,6 +406,7 @@ def serialize(db: Session, task: Task, viewer: User | None = None, detail: bool 
         "intake_status": task.intake_status, "intake_note": task.intake_note,
         "intake_reviewed_by_name": _name(db, task.intake_reviewed_by_id) if task.intake_reviewed_by_id else None,
         "intake_reviewed_at": _iso(task.intake_reviewed_at),
+        "repeats": recurrence.describe(db.get(TaskRecurrence, task.id)),
         **flags(task),
     }
     if viewer is not None:

@@ -37,14 +37,14 @@ def notify(db: Session, user: User, kind: str, title: str, body: str, dedupe_key
             return None
         if recent_count(db, user.id) >= settings.reminder_max_per_user_per_hour:
             return None
-    if db.scalar(select(Notification.id).where(Notification.dedupe_key == dedupe_key)):
+    if db.scalar(select(Notification.id).where(Notification.dedupe_key == dedupe_key[:160])):
         return None
-    n = Notification(user_id=user.id, task_id=task_id, kind=kind, title=title[:200], body=body, dedupe_key=dedupe_key)
-    db.add(n)
+    n = Notification(user_id=user.id, task_id=task_id, kind=kind, title=title[:200], body=body, dedupe_key=dedupe_key[:160])
     try:
-        db.flush()
+        # A savepoint, so a concurrent duplicate only discards this notification and not the caller's pending work.
+        with db.begin_nested():
+            db.add(n)
     except IntegrityError:  # concurrent duplicate
-        db.rollback()
         return None
     if user.notify_email and settings.email_enabled:
         if send_email(user.email, title, body):

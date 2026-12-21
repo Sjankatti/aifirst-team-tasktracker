@@ -366,3 +366,33 @@ class UserProfile(Base):
     expertise: Mapped[str] = mapped_column(String(300), default="")     # areas of expertise, comma-separated
     bio: Mapped[str] = mapped_column(Text, default="")
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+
+# ---------------------------------------------------------------- time tracking and recurring tasks
+# New tables only (no changes to existing ones), so existing databases gain them through create_all.
+
+class TaskTimeLog(Base):
+    """One entry of time spent on a task. When a task has entries, its actual effort is their total."""
+    __tablename__ = "task_time_logs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    task_id: Mapped[int] = mapped_column(ForeignKey("tasks.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    work_date: Mapped[date] = mapped_column(Date, index=True)
+    hours: Mapped[float] = mapped_column(Float)
+    note: Mapped[str] = mapped_column(String(300), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+    user: Mapped[User] = relationship()
+
+
+class TaskRecurrence(Base):
+    """Repeat rule for a task. When the task is approved, the next occurrence is created and the rule moves to it."""
+    __tablename__ = "task_recurrence"
+    task_id: Mapped[int] = mapped_column(ForeignKey("tasks.id", ondelete="CASCADE"), primary_key=True)
+    frequency: Mapped[str] = mapped_column(String(10))          # daily | weekly | monthly
+    interval: Mapped[int] = mapped_column(Integer, default=1)    # every N days / weeks / months
+    until: Mapped[date | None] = mapped_column(Date, nullable=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    next_task_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # set once the next occurrence exists
+    created_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
