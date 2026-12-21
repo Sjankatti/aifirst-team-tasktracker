@@ -89,3 +89,23 @@ th.sel input, td.sel input { width: 1.1rem; height: 1.1rem; accent-color: var(--
 .bulk-bar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; position: sticky; top: .5rem; z-index: 5; margin-bottom: .75rem; border-left: 4px solid var(--accent); }
 .bulk-bar[hidden] { display: none; }
 kbd { font-family: ui-monospace, monospace; font-size: .85em; border: 1px solid var(--border); border-radius: 4px; padding: 0 .3rem; background: var(--surface-2); }
+
+/* detailed person analysis */
+.section-h { font-size: 1.1rem; margin: .25rem 0 .6rem; }
+.flag-ok { background: var(--ok-soft); color: var(--ok); }
+.preset-row { display: flex; gap: .35rem; flex-wrap: wrap; align-self: flex-end; }
+.ai-card { border-left: 4px solid var(--violet); margin-bottom: 1rem; }
+.insights { margin: 0; padding-left: 1.1rem; }
+.insights li { margin: .3rem 0; }
+.insights.ok li::marker { content: "✓  "; color: var(--ok); }
+.insights.warn li::marker { content: "→  "; color: var(--warn); }
+.feedback { padding-left: 1.1rem; } .feedback li { margin-bottom: .5rem; }
+.wk-chart { margin: 0; }
+.wk-chart svg { width: 100%; height: auto; max-height: 260px; display: block; }
+.wk-chart .grid { stroke: var(--border); stroke-width: 1; }
+.wk-chart .ax { fill: var(--muted); font-size: 10px; }
+.wk-chart .s-a { fill: var(--info); } .wk-chart .s-b { fill: var(--accent); } .wk-chart .s-c { fill: var(--danger); } .wk-chart .s-d { fill: var(--violet); }
+.wk-chart .legend { display: flex; gap: 1rem; flex-wrap: wrap; font-size: .85rem; color: var(--muted); margin: .35rem 0; }
+.wk-chart .lg { display: inline-flex; align-items: center; gap: .35rem; }
+.wk-chart .sw { width: .8rem; height: .8rem; border-radius: 2px; display: inline-block; }
+.wk-chart .sw.s-a { background: var(--info); } .wk-chart .sw.s-b { background: var(--accent); } .wk-chart .sw.s-c { background: var(--danger); } .wk-chart .sw.s-d { background: var(--violet); }

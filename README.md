@@ -31,7 +31,7 @@ evidence such as the certificate file or a verification link is required before 
 
 Wipe all data and reload the team with `python -m app.team_seed --reset`. API docs are at `/api/docs` (turned off when `APP_ENV=production`).
 
-Run the tests with `pytest` (see **Testing** below: 424 tests across unit, integration, fuzz and browser suites). The tests use their own fictional data in `tests/demo_seed.py`. To run them on
+Run the tests with `pytest` (see **Testing** below: 455 tests across unit, integration, fuzz and browser suites). The tests use their own fictional data in `tests/demo_seed.py`. To run them on
 PostgreSQL, set `TEST_DATABASE_URL=postgresql+psycopg://user:pass@host/db`.
 
 ### PostgreSQL deployment
@@ -146,6 +146,32 @@ API: `GET/POST /api/tasks/{id}/timelogs`, `DELETE /api/tasks/{id}/timelogs/{entr
 `POST /api/tasks/bulk`, `GET /api/tasks/export.ics`. New tables (`task_time_logs`, `task_recurrence`) are created
 automatically on start-up; existing tables are unchanged.
 
+## Detailed employee analysis
+
+*Analysis → select a person* (or *Team → Analysis*, or *My detailed analysis* for employees) opens a full report on one
+person's tasks for any period up to a year (presets: 30 days, 90 days, 6 months, 1 year):
+
+* **What is going well / Where to focus** — rule-based observations written for a supportive one-to-one (overdue work,
+  late delivery, overload, blockers, estimate drift, change requests, idle tasks, missing estimates, evidence, time logging).
+* **Workload now** — open, overdue, due this week, blocked, awaiting review, estimated work remaining, and the load for
+  the next 14 days against capacity (about 6 focused hours per working day); health, priority and status breakdowns.
+* **Delivery** — completed, completion rate, on-time % with average days late/early, average and median days to
+  complete, first-time approval rate, estimate accuracy (actual ÷ estimate; within ±20 % counts as accurate), time logged.
+* **Weekly trend chart** — new, completed and late tasks per week, and hours logged per week (each with a table view).
+* **Estimates vs actual, reviews (with recent change-request feedback), blockers (current blockers and reasons),
+  certificates and evidence, where the time went (hours by category), a by-category table**, and full tables of open
+  tasks (highest risk first, with forecast and idle days) and completed tasks (late/early, review rounds, estimate vs actual).
+* **AI summary** — the figures put into words for a one-to-one (Overview, What is going well, Where to focus, Questions),
+  using the configured local or cloud model or the built-in writer. It uses only the computed figures, never ranks or
+  compares people, and is recorded in the AI activity log.
+* **Download CSV** of all the person's tasks in the period.
+
+Employees can open only their own analysis; managers only people in their team (others get 403).
+API: `GET /api/analysis/people/{id}?start=&end=`, `POST /api/analysis/people/{id}/ai`, `GET /api/analysis/people/{id}/export.csv`.
+
+CSV exports (this one and *Reports → Export CSV*) now neutralise cells starting with `=`, `+`, `-` or `@`, so a task
+title or name cannot run as a spreadsheet formula when the file is opened in Excel or Google Sheets.
+
 ## Testing
 
 ```bash
@@ -159,9 +185,9 @@ pytest                                # everything
 | Suite | Files | What it covers |
 |---|---|---|
 | **Unit** | `tests/test_unit.py` | Date maths for repeats (month ends, leap years), the @mention parser, calendar escaping and line folding, request validation, password hashing and strength, session-token tampering and expiry, workflow transition table, due/overdue flags, progress rules, time-log and repeat services, and that the task list query and the per-task permission check always agree. |
-| **Integration** | `tests/test_features.py`, `test_core.py`, `test_profile.py`, `test_accounts_intake.py`, `test_ai.py`, `test_completion_ai.py`, `test_team_seed.py` | The HTTP API against a real database: every new feature end to end including permissions (other employees and other teams get 404), validation, limits and edge cases, plus the original auth, roles, workflow, reminders, reports, AI-safety, completion and knowledge-base tests. |
+| **Integration** | `tests/test_features.py`, `test_person_analysis.py`, `test_core.py`, `test_profile.py`, `test_accounts_intake.py`, `test_ai.py`, `test_completion_ai.py`, `test_team_seed.py` | The HTTP API against a real database: every new feature end to end including permissions (other employees and other teams get 404), validation, limits and edge cases, plus the original auth, roles, workflow, reminders, reports, AI-safety, completion and knowledge-base tests. |
 | **Fuzz** | `tests/test_fuzz.py` | *API fuzzing* with Schemathesis: every endpoint in the OpenAPI schema receives generated valid and invalid input, as a manager, as an employee and signed out; no request may cause a server error, and signed-out requests must always be refused. *Property tests* with Hypothesis for the parsers and date maths. *Stateful fuzzing*: random sequences of status changes, submissions, reviews, assignments, time logs and repeat rules by four different people, checking after every step that statuses and approval records agree, nobody reviews their own work, a repeating task creates at most one next occurrence, and someone from another team never changes anything. |
-| **End-to-end** | `tests/test_e2e_browser.py` | A real server and headless Chrome: log time, set a repeat, duplicate, insert an @mention, bulk-change priority, download the calendar file, and check employees see no bulk controls. Fails on any JavaScript error or failed request. |
+| **End-to-end** | `tests/test_e2e_browser.py` | A real server and headless Chrome: log time, set a repeat, duplicate, insert an @mention, bulk-change priority, download the calendar file, check employees see no bulk controls, and open the detailed analysis page (chart, AI summary, period presets, person switcher, CSV). Fails on any JavaScript error or failed request. |
 
 All suites pass on SQLite and PostgreSQL 16 (`TEST_DATABASE_URL=...`).
 

@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import permissions as perm
+from ..csvutil import safe_row
 from ..db import get_db
 from ..models import PerformanceSummary, Task, User
 from ..schemas import SummarySaveIn
@@ -58,13 +59,13 @@ def export_csv(user: User = Depends(current_user), db: Session = Depends(get_db)
     rep = build_report(db, user, s, e, user_id)
     buf = io.StringIO()
     w = csv.writer(buf)
-    w.writerow([f"Range {rep['range']['start']} to {rep['range']['end']}"])
+    w.writerow(safe_row([f"Range {rep['range']['start']} to {rep['range']['end']}"]))
     w.writerow(["Name", "Open tasks", "Open est. hours", "Completed in range", "Completed with due date",
                 "Completed on time", "Overdue now", "Blocked now", "Est. hours (completed)", "Actual hours (completed)"])
     for r in rep["workload"]:
-        w.writerow([r["name"], r["open_count"], r["open_estimated_hours"], r["completed_count"], r["completed_with_due_date"],
+        w.writerow(safe_row([r["name"], r["open_count"], r["open_estimated_hours"], r["completed_count"], r["completed_with_due_date"],
                     r["completed_on_time"], r["overdue_count"], r["blocked_count"], r["estimated_hours_completed"],
-                    r["actual_hours_completed"]])
+                    r["actual_hours_completed"]]))  # safe_row: formula-injection guard
     buf.seek(0)
     audit(db, user.id, "report.export", details={"range": rep["range"], "user_id": user_id})
     db.commit()

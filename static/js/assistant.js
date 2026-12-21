@@ -137,6 +137,7 @@ const routes = [
   [/^#\/approvals$/, pageApprovals, "Approvals", true, true],
   [/^#\/team$/, pageTeam, "Team", true, true],
   [/^#\/analysis$/, pageAnalysis, "Analysis"],
+  [/^#\/analysis\/people\/(\d+)$/, pagePersonAnalysis, "Detailed analysis"],
   [/^#\/knowledge$/, pageKnowledge, "Knowledge"],
   [/^#\/ai-settings$/, pageAISettings, "AI settings", true, true],
   [/^#\/reports$/, pageReports, "Reports"],

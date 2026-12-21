@@ -19,13 +19,14 @@ async function pageAnalysis() {
   const groupTable = (rows, title, firstCol) => `<div class="table-wrap"><table><caption class="sr-only">${esc(title)}</caption><thead><tr>
       <th scope="col">${esc(firstCol)}</th><th scope="col" class="num">Open</th><th scope="col">Average progress</th><th scope="col" class="num">At risk</th>
       <th scope="col" class="num">Completed</th><th scope="col" class="num">On time</th><th scope="col" class="num">Evidence missing</th></tr></thead><tbody>
-    ${rows.map((g) => `<tr><th scope="row">${esc(g.label)}${g.job_title ? `<div class="small muted">${esc(g.job_title)}</div>` : ""}</th>
+    ${rows.map((g) => `<tr><th scope="row">${firstCol === "Person" && g.key ? `<a href="#/analysis/people/${g.key}" title="Detailed analysis">${esc(g.label)}</a>` : esc(g.label)}${g.job_title ? `<div class="small muted">${esc(g.job_title)}</div>` : ""}</th>
       <td class="num">${firstCol === "Person" && g.key ? `<a href="#/tasks?assignee_id=${g.key}">${g.open}</a>` : g.open}</td>
       <td>${g.avg_progress_pct == null ? "—" : `<div class="progress-row">${progressBar(g.avg_progress_pct, { label: `Average progress, ${g.label}` })}<span class="progress-num">${g.avg_progress_pct}%</span></div>`}</td>
       <td class="num">${g.at_risk ? `<strong class="danger-text">${g.at_risk}</strong>` : "0"}</td><td class="num">${g.completed}</td>
       <td class="num">${pct(g.on_time_pct)}</td><td class="num">${g.evidence_missing || "0"}</td></tr>`).join("")}</tbody></table></div>`;
 
-  main().innerHTML = `<div class="page-head"><div><h1>Analysis</h1><p class="muted">${isMgr() ? "How your team's work is progressing" : "How your work is progressing"}: completion, risks and certificate evidence.</p></div></div>
+  main().innerHTML = `<div class="page-head"><div><h1>Analysis</h1><p class="muted">${isMgr() ? "How your team's work is progressing" : "How your work is progressing"}: completion, risks and certificate evidence.</p></div>
+    <div class="actions">${isMgr() ? (userId ? `<a class="btn btn-primary" href="#/analysis/people/${esc(userId)}">Detailed analysis of this person →</a>` : "") : `<a class="btn btn-primary" href="#/analysis/people/${S.user.id}">My detailed analysis →</a>`}</div></div>
     <form class="filters card" id="anForm" aria-label="Analysis filters">
       <div class="field"><label for="an-start">From</label><input id="an-start" name="start" type="date" value="${esc(start)}" required></div>
       <div class="field"><label for="an-end">To</label><input id="an-end" name="end" type="date" value="${esc(end)}" required></div>
@@ -62,7 +63,7 @@ async function pageAnalysis() {
           <td><div class="progress-row">${progressBar(a.progress_pct, { expected: a.expected_progress_pct, label: `Progress of task ${a.task_id}` })}<span class="progress-num">${a.progress_pct}%</span></div></td>
           <td class="small">${a.risk_factors[0] ? `${esc(a.risk_factors[0].factor)}: ${esc(a.risk_factors[0].detail)}` : "—"}</td><td>${fmtDate(a.due_date)}</td></tr>`).join("")}</tbody></table></div>`
         : emptyHtml("✅", "Nothing is at risk right now.")}</section><br>
-    ${isMgr() && !userId ? `<section class="card" aria-labelledby="h-person"><h2 id="h-person">By person</h2><p class="small muted">Listed alphabetically. A starting point for conversations, not a ranking.</p>${groupTable(r.by_person, "By person", "Person")}</section><br>` : ""}
+    ${isMgr() && !userId ? `<section class="card" aria-labelledby="h-person"><h2 id="h-person">By person</h2><p class="small muted">Listed alphabetically. Select a name for that person's detailed analysis. A starting point for conversations, not a ranking.</p>${groupTable(r.by_person, "By person", "Person")}</section><br>` : ""}
     <section class="card" aria-labelledby="h-cat"><h2 id="h-cat">By category</h2>${groupTable(r.by_category, "By category", "Category")}</section><br>
     <div class="callout">${r.notes.map(esc).join("<br>")}</div>`;
   applyBars(main());

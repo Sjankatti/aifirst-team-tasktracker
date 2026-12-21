@@ -161,3 +161,34 @@ def test_employee_sees_no_bulk_controls(page):
     page.wait_for_selector("#taskResults table")
     assert page.locator("#selAll").count() == 0 and page.locator("#icsLink").count() == 1
     assert page.errors == []
+
+
+def test_detailed_person_analysis_page(page):
+    login(page, "manager@example.com", "Manager123!")
+    page.goto("/#/analysis")
+    page.wait_for_selector("#h-person")
+    page.click("#h-person ~ .table-wrap a:has-text('Priya Sharma')")
+    page.wait_for_selector("h1:has-text('Priya Sharma')")
+    for h in ("#h-good", "#h-focus", "#h-trend", "#h-est", "#h-rev", "#h-blk", "#h-tc", "#h-cats", "#h-open", "#h-done"):
+        assert page.is_visible(h), h
+    assert page.locator(".wk-chart svg rect").count() > 0
+    page.click("#paAi")
+    page.wait_for_selector("#paAiCard .narrative")
+    assert "Overview" in page.inner_text("#paAiCard")
+    page.click("[data-days='30']")
+    page.wait_for_function("location.hash.includes('start=')")
+    page.select_option("#pa-person", label="Rahul Verma")
+    page.wait_for_selector("h1:has-text('Rahul Verma')")
+    with page.expect_download() as dl:
+        page.click("#paCsv")
+    assert Path(dl.value.path()).read_text().startswith("Rahul Verma")
+    assert page.errors == []
+
+
+def test_employee_opens_own_detailed_analysis(page):
+    login(page, "priya@example.com", "Employee123!")
+    page.goto("/#/analysis")
+    page.click("text=My detailed analysis")
+    page.wait_for_selector("h1:has-text('Priya Sharma')")
+    assert page.locator("#pa-person").count() == 0
+    assert page.errors == []

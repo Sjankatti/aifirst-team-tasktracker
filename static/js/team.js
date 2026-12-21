@@ -59,6 +59,7 @@ async function pageTeam() {
       <td class="num">${u.overdue_tasks ? `<strong class="danger-text">${u.overdue_tasks}</strong>` : "0"}</td>
       <td class="num">${u.awaiting_approval ? `<a href="#/approvals">${u.awaiting_approval}</a>` : "0"}</td>
       <td class="row-actions">${u.is_me ? `<a class="btn btn-sm" href="#/password">Change my password</a>` : `<button class="btn btn-sm" data-view="${u.id}">Details</button>
+        <a class="btn btn-sm" href="#/analysis/people/${u.id}">Analysis</a>
         <button class="btn btn-sm" data-edit="${u.id}">Edit</button>
         <button class="btn btn-sm" data-reset="${u.id}" data-name="${esc(u.full_name)}">Reset password</button>
         <button class="btn btn-sm" data-toggle="${u.id}" data-active="${u.is_active}">${u.is_active ? "Deactivate" : "Reactivate"}</button>
